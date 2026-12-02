@@ -27,6 +27,8 @@ final class ConnectionTrace {
     private let write: (String) -> Void
     private var pending = Stage.preparation
     private var failure: String?
+    private var transportInterrupted = false
+    private var endedIntentionally = false
 
     init(write: @escaping (String) -> Void) {
         self.write = write
@@ -44,6 +46,12 @@ final class ConnectionTrace {
         return failure ?? L("sstpc завершился (код \(status)). Этап: \(pending.label).")
     }
 
+    var isRetryableDrop: Bool {
+        lock.withLock {
+            failure == nil && transportInterrupted && !endedIntentionally && (pending == .tcp || pending == .connected)
+        }
+    }
+
     func event(_ layer: String, _ message: String, next: Stage? = nil) {
         lock.lock()
         defer { lock.unlock() }
@@ -53,6 +61,14 @@ final class ConnectionTrace {
     }
 
     func engine(_ message: String) {
+        if message.contains("TCP connect failed") || message.contains("TCP connect timed out") ||
+            message.contains("TLS read failed") || message.contains("TLS transport failed") {
+            lock.withLock { transportInterrupted = true }
+        }
+        if message.contains("Sending Disconnect") || message.contains("due to lack of activity") ||
+            message.contains("authentication failed") {
+            lock.withLock { endedIntentionally = true }
+        }
         if message.contains("Resolved ") {
             event("L7 DNS", message)
         } else if message.contains("Connected to ") {
@@ -100,5 +116,18 @@ final class ConnectionTrace {
         } else {
             event("VPN", message)
         }
+    }
+}
+
+struct ReconnectPolicy {
+    private var attempts = 0
+    private let delays = [2, 5, 12]
+
+    mutating func nextDelay(connectedFor seconds: TimeInterval?) -> Int? {
+        guard seconds != nil || attempts > 0 else { return nil }
+        if let seconds, seconds >= 60 { attempts = 0 }
+        guard attempts < delays.count else { return nil }
+        defer { attempts += 1 }
+        return delays[attempts]
     }
 }

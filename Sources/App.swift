@@ -5,6 +5,8 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     weak var model: VPNModel?
 
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         model?.requestQuit() ?? .terminateNow
     }
@@ -18,18 +20,36 @@ struct SSTPApp: App {
     var body: some Scene {
         Window("SSTP VPN", id: "main") {
             VPNWindow(model: model)
+                .preferredColorScheme(model.theme.colorScheme)
                 .onAppear { delegate.model = model }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     model.refreshEngine()
                 }
         }
-        .defaultSize(width: 855, height: 595)
+        .defaultSize(width: 890, height: 680)
         .windowResizability(.contentMinSize)
+
+        MenuBarExtra("SSTP VPN · \(model.state.label)", systemImage: model.state.symbol) {
+            TunnelMenu(model: model)
+                .preferredColorScheme(model.theme.colorScheme)
+                .onAppear { delegate.model = model }
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+private extension AppTheme {
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
     }
 }
 
 private enum Page: CaseIterable, Identifiable {
-    case connection, routes, certificates, journal
+    case connection, routes, certificates, journal, settings
 
     var title: String {
         switch self {
@@ -37,6 +57,7 @@ private enum Page: CaseIterable, Identifiable {
         case .routes: L("Маршруты")
         case .certificates: L("Сертификаты")
         case .journal: L("Журнал")
+        case .settings: L("Настройки")
         }
     }
 
@@ -47,11 +68,72 @@ private enum Page: CaseIterable, Identifiable {
         case .routes: "point.topleft.down.to.point.bottomright.curvepath"
         case .certificates: "checkmark.seal"
         case .journal: "list.bullet.rectangle"
+        case .settings: "gearshape"
         }
     }
 }
 
-private let accent = Color(red: 0.15, green: 0.44, blue: 0.83)
+private let accent = Color(red: 0.08, green: 0.48, blue: 0.45)
+
+private struct ConnectionAction: View {
+    @ObservedObject var model: VPNModel
+
+    var body: some View {
+        Button(model.busy ? (model.awaitingConnection ? L("Отменить") : L("Отключить")) : L("Подключить")) {
+            if model.busy { model.disconnect() }
+            else { model.connect() }
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .disabled(model.state == .disconnecting || (!model.busy && !model.canConnect))
+    }
+}
+
+private struct ConnectionStatus: View {
+    @ObservedObject var model: VPNModel
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: model.state.symbol)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(accent)
+                .frame(width: 44, height: 44)
+                .background(accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(model.state.label).font(.headline)
+                if let profile = model.library.selected {
+                    Text(profile.displayName).foregroundStyle(.secondary).font(.callout)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+            }
+        }
+    }
+}
+
+private struct TunnelMenu: View {
+    @Environment(\.openWindow) private var openWindow
+    @ObservedObject var model: VPNModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ConnectionStatus(model: model)
+            if let error = model.error {
+                Text(error).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            ConnectionAction(model: model)
+            Divider()
+            Button(L("Открыть окно")) {
+                openWindow(id: "main")
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            Button(model.busy ? L("Отключить и выйти") : L("Выйти")) { NSApp.terminate(nil) }
+        }
+        .padding(16)
+        .frame(width: 300, alignment: .leading)
+        .tint(accent)
+    }
+}
 
 struct VPNWindow: View {
     @ObservedObject var model: VPNModel
@@ -86,14 +168,17 @@ struct VPNWindow: View {
                             if let selected = model.library.selected { certificates(for: selected) }
                             else { noProfiles }
                         case .journal: journal
+                        case .settings: settings
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 28)
                     .padding(.bottom, 20)
                 }
-                Divider()
-                footer
+                if page != .connection {
+                    Divider()
+                    footer
+                }
             }
             .background(Color(nsColor: .windowBackgroundColor))
         }
@@ -114,7 +199,7 @@ struct VPNWindow: View {
             HStack(spacing: 9) {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
-                    .frame(width: 29, height: 29)
+                    .frame(width: 36, height: 36)
                     .accessibilityHidden(true)
                 Text("SSTP VPN").font(.title3.weight(.semibold))
             }
@@ -147,12 +232,24 @@ struct VPNWindow: View {
             .padding(.horizontal, 10)
         }
         .padding(14)
-        .frame(width: 186)
-        .background(Color(nsColor: .controlBackgroundColor))
+        .frame(width: 190)
+        .background(.regularMaterial)
     }
 
     private var connection: some View {
         Group {
+            HStack(spacing: 16) {
+                ConnectionStatus(model: model)
+                Spacer(minLength: 16)
+                if case .connected(let interface) = model.state {
+                    Text(interface).font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                ConnectionAction(model: model)
+            }
+            .padding(16)
+            .background(accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
+            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(accent.opacity(0.17)) }
             if model.engine == nil {
                 Panel {
                     Label(L("Сетевой компонент недоступен"), systemImage: "exclamationmark.circle")
@@ -163,6 +260,30 @@ struct VPNWindow: View {
             }
             if let selected = model.library.selected { profileEditor(for: selected) }
             else { noProfiles }
+        }
+    }
+
+    private var settings: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Panel {
+                Text(L("Внешний вид")).font(.headline)
+                Picker(L("Тема"), selection: $model.theme) {
+                    ForEach(AppTheme.allCases) { theme in Text(theme.title).tag(theme) }
+                }
+                .pickerStyle(.segmented)
+                Picker(L("Язык приложения"), selection: $model.languageOverride) {
+                    Text(L("Системный")).tag(nil as AppLanguage?)
+                    ForEach(AppLanguage.allCases) { language in
+                        Text(language.title).tag(Optional(language))
+                    }
+                }
+            }
+            Panel {
+                Toggle(L("Переподключаться при сетевом сбое"), isOn: $model.reconnectAfterDrop)
+                    .disabled(model.busy)
+                Text(L("После разрыва сети приложение повторит подключение. Ошибка входа или сертификата остановит попытки."))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -393,7 +514,7 @@ struct VPNWindow: View {
 
     private var footer: some View {
         HStack(spacing: 11) {
-            if model.state == .connecting || model.state == .disconnecting {
+            if model.awaitingConnection || model.state == .disconnecting {
                 ProgressView().controlSize(.small)
             } else {
                 Circle().fill(model.busy ? Color.green : Color.secondary.opacity(0.5)).frame(width: 9, height: 9)
@@ -405,14 +526,7 @@ struct VPNWindow: View {
                 }
             }
             Spacer()
-            Button(model.busy ? (model.state == .connecting ? L("Отменить") : L("Отключить")) : L("Подключить")) {
-                if model.busy { model.disconnect() }
-                else { model.connect() }
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(model.state == .disconnecting ||
-                      (!model.busy && (model.engine == nil || model.library.selected == nil)))
+            ConnectionAction(model: model)
         }
         .padding(.horizontal, 28)
         .padding(.vertical, 14)

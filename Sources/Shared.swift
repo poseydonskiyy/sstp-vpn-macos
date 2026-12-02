@@ -57,6 +57,11 @@ struct VPNRoute: Codable, Hashable {
         return inet_pton(AF_INET, text, &result) == 1 ? UInt32(bigEndian: result.s_addr) : nil
     }
 
+    static func isIPv6(_ text: String) -> Bool {
+        var result = in6_addr()
+        return inet_pton(AF_INET6, text, &result) == 1
+    }
+
     private static func addressString(_ address: UInt32) -> String {
         [24, 16, 8, 0].map { String((address >> $0) & 255) }.joined(separator: ".")
     }
@@ -194,8 +199,9 @@ struct Profile: Codable {
     }
 
     func validateEndpoint() throws {
-        guard Self.isDNSName(server), let number = Int(port), port == String(number), (1...65535).contains(number) else {
-            throw Failure(L("Введите имя сервера или IPv4 и порт от 1 до 65535."))
+        guard Self.isDNSName(server) || VPNRoute.isIPv6(server),
+              let number = Int(port), port == String(number), (1...65535).contains(number) else {
+            throw Failure(L("Введите имя сервера или IP-адрес и порт от 1 до 65535."))
         }
     }
 
@@ -218,9 +224,13 @@ struct VPNRequest: Codable {
     let password: String
     let certificates: Data
     var language: AppLanguage? = nil
+    var reconnectAfterDrop: Bool? = nil
 
     func validate() throws -> [VPNRoute] {
         try profile.validateEndpoint()
+        if VPNRoute.isIPv6(profile.server) && (!profile.usesSystemRouteForServer || profile.serverIPv4Override?.isEmpty == false) {
+            throw Failure(L("Для IPv6-адреса сервера выберите раздельный режим и системный маршрут без переопределения IPv4."))
+        }
         try profile.validateAuthentication()
         _ = try profile.transportIPv4()
         if let suffix = profile.dnsSuffix { _ = try Profile.normalizedDNSSuffix(suffix) }

@@ -3,6 +3,15 @@ import Foundation
 @main
 struct WindowsImportTests {
     static func main() throws {
+        if CommandLine.arguments.contains("--check-extra-languages") {
+            for (language, label) in [(AppLanguage.es, "Conexión"), (.de, "Verbindung"), (.fr, "Connexion")] {
+                L10n.use(language)
+                precondition(L("Подключение") == label, label)
+                precondition(L("Ожидается конец команды.") == "Expected the end of a command.")
+            }
+            print("Spanish, German, French, and English diagnostic fallback passed")
+            return
+        }
         if CommandLine.arguments.contains("--check-helper") {
             L10n.use(.en)
             precondition(L("Для VPN требуется разрешение администратора macOS.") ==
@@ -77,6 +86,17 @@ struct WindowsImportTests {
             Add-VpnConnection 'Office' vpn.example.com SSTP -AuthenticationMethod Pap -EncryptionLevel NoEncryption
             """)
         precondition(simple[0].settings.authentication == [.pap])
+        var ipv6 = try WindowsConfig.parse("""
+            Add-VpnConnection IPv6 -ServerAddress '[2001:db8::1]:4443' -TunnelType SSTP -SplitTunneling
+            """)[0].settings
+        precondition(ipv6.server == "2001:db8::1" && ipv6.port == "4443" && ipv6.usesSystemRouteForServer)
+        ipv6.login = "fixture"
+        _ = try VPNRequest(profile: ipv6, password: "fixture", certificates: Data()).validate()
+        ipv6.fullTunnel = true
+        do {
+            _ = try VPNRequest(profile: ipv6, password: "fixture", certificates: Data()).validate()
+            preconditionFailure("Accepted an IPv6 endpoint with IPv4-only full tunneling")
+        } catch { precondition(error.localizedDescription.contains("раздельный режим")) }
         for expression in ["-ServerAddress (Read-Host)", "-ServerAddress $env:SSTP_HOST",
                            "-AuthenticationMethod Eap", "-L2tpPsk example", "| Invoke-Expression"] {
             let prep = expression.hasPrefix("-ServerAddress") ? "" : "-ServerAddress vpn.example.com"
@@ -103,6 +123,30 @@ struct WindowsImportTests {
         rejected.engine("PPP server -> client PAP Nak")
         rejected.engine("TLS read failed: unexpected eof while reading")
         precondition(rejected.exitMessage(255).contains("Сервер отклонил аутентификацию PPP"))
+        precondition(!rejected.isRetryableDrop && !noReply.isRetryableDrop)
+
+        var retries = ReconnectPolicy()
+        precondition(retries.nextDelay(connectedFor: nil) == nil)
+        precondition(retries.nextDelay(connectedFor: 4) == 2)
+        precondition(retries.nextDelay(connectedFor: nil) == 5)
+        precondition(retries.nextDelay(connectedFor: 2) == 12)
+        precondition(retries.nextDelay(connectedFor: nil) == nil)
+        precondition(retries.nextDelay(connectedFor: 61) == 2)
+
+        let transport = ConnectionTrace { _ in }
+        transport.event("test", "TCP", next: .tcp)
+        transport.engine("TCP connect timed out")
+        precondition(transport.isRetryableDrop)
+        transport.engine("Connected to vpn.example.com")
+        transport.engine("macOS rejected the TLS certificate")
+        precondition(!transport.isRetryableDrop)
+
+        let connected = ConnectionTrace { _ in }
+        connected.event("test", "connected", next: .connected)
+        connected.engine("TLS read failed: unexpected eof while reading")
+        precondition(connected.isRetryableDrop)
+        connected.engine("Terminating connection due to lack of activity.")
+        precondition(!connected.isRetryableDrop)
         print("PowerShell import, profile migration, authentication selection, and failure diagnostics passed")
     }
 }

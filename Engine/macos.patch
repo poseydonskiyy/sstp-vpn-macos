@@ -793,3 +793,17 @@
  
      default:
          
+--- a/src/sstp-http.c
++++ b/src/sstp-http.c
+@@ -245,7 +245,10 @@
+     }
+ 
+     /* Add the Host attribute */
+-    ret = sstp_buff_print(http->buf, "Host: %s\r\n", http->server);
++    const char *host_format = strchr(http->server, ':') && http->server[0] != '['
++        ? "Host: [%s]\r\n"
++        : "Host: %s\r\n";
++    ret = sstp_buff_print(http->buf, host_format, http->server);
+     if (SSTP_OKAY != ret)
+     {
+         return ret;

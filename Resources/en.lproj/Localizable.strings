@@ -52,18 +52,22 @@
 "В приложении отсутствует сетевой компонент sstpc." = "The sstpc network component is missing from the app.";
 "В таблице параметров ожидается Имя = значение." = "Expected Name = value in the parameter hashtable.";
 "В тексте отсутствует профиль «{1}»." = "The script does not contain a profile named “{1}”.";
+"Введите имя сервера или IP-адрес и порт от 1 до 65535." = "Enter a server name or IP address and a port from 1 to 65535.";
 "Введите имя сервера или IPv4 и порт от 1 до 65535." = "Enter a server name or IPv4 address and a port from 1 to 65535.";
 "Введите пароль" = "Enter password";
 "Весь интернет-трафик IPv4 через VPN" = "Send all IPv4 internet traffic through the VPN";
 "Вне срока действия" = "Outside its validity period";
+"Внешний вид" = "Appearance";
 "Вставьте команды с готовыми значениями вместо выражений PowerShell." = "Replace PowerShell expressions with literal values before importing.";
 "Вставьте профиль SSTP, маршруты и DNS-правила PowerShell или откройте файл .ps1. Логин и пароль вводятся после импорта." = "Paste PowerShell commands for your SSTP profile, routes, and DNS rules, or open a .ps1 file. Enter your username and password after importing.";
 "Выберите новую цепочку или отдельные сертификаты CA" = "Choose a certificate chain or individual CA certificates";
 "Выберите сертификат или цепочку размером до 256 КБ." = "Select a certificate or chain up to 256 KB.";
 "Выберите скрипт настройки SSTP для Windows" = "Choose a Windows SSTP configuration script";
 "Выберите хотя бы один метод аутентификации PPP." = "Select at least one PPP authentication method.";
+"Выйти" = "Quit";
 "Выключено" = "Off";
 "Для -{1} допустимы $true и $false." = "Use $true or $false for -{1}.";
+"Для IPv6-адреса сервера выберите раздельный режим и системный маршрут без переопределения IPv4." = "For an IPv6 server address, use split tunneling and the system route without an IPv4 override.";
 "Для VPN требуется разрешение администратора macOS." = "macOS administrator authorization is required for the VPN.";
 "Добавить" = "Add";
 "Добавить сертификаты…" = "Add certificates…";
@@ -73,7 +77,7 @@
 "Загрузите рабочий комплект сертификатов CA." = "Import a valid CA bundle.";
 "Закройте массив скобкой )." = "Close the array with ).";
 "Закройте таблицу } или добавьте следующую строку параметров." = "Close the hashtable with } or start a new parameter on the next line.";
-"Замените SSTP VPN.app копией из архива." = "Replace SSTP VPN.app with a fresh copy from the ZIP.";
+"Замените SSTP VPN.app копией из архива." = "Replace SSTP VPN.app with a fresh copy from the release.";
 "Замените сертификаты с истёкшим или ещё не начавшимся сроком действия." = "Replace certificates that are expired or are not valid yet.";
 "Заменить весь комплект…" = "Replace bundle…";
 "Записей пока нет." = "No log entries yet.";
@@ -111,6 +115,7 @@
 "Методы аутентификации · {1}." = "Authentication methods · {1}.";
 "Можно добавить до 128 маршрутов." = "You can add up to 128 routes.";
 "На время подключения обычный выход по IPv6 блокируется. Для смены внешнего IP сервер должен выпускать трафик в интернет." = "Regular IPv6 internet access is blocked while connected. To change your public IP address, the server must forward internet traffic.";
+"Настройки" = "Settings";
 "Начинается соединение с {1}:{2}." = "Connecting to {1}:{2}.";
 "Не найден IPv4-узел для маршрута через {1}." = "Could not find an IPv4 gateway for the route via {1}.";
 "Не найден обычный сетевой маршрут до {1}." = "Could not find a regular network route to {1}.";
@@ -158,7 +163,9 @@
 "Основной профиль" = "Default profile";
 "Отключение…" = "Disconnecting…";
 "Отключить" = "Disconnect";
+"Отключить и выйти" = "Disconnect and quit";
 "Откройте файл PowerShell в UTF-8 или UTF-16 с BOM." = "Open a PowerShell file in UTF-8 or UTF-16 with a BOM.";
+"Открыть окно" = "Open window";
 "Открыть файл…" = "Open file…";
 "Отмена" = "Cancel";
 "Отменить" = "Cancel";
@@ -166,8 +173,11 @@
 "Параметр -{1} не поддерживается при импорте." = "Parameter -{1} is unsupported for import.";
 "Параметр -{1} повторяется." = "Parameter -{1} is specified more than once.";
 "Пароль VPN" = "VPN password";
+"Переподключаться при сетевом сбое" = "Reconnect after a network drop";
+"Переподключение…" = "Reconnecting…";
 "По DNS" = "Use DNS";
 "По согласованию" = "Optional";
+"Повторное подключение через {1} с." = "Reconnecting in {1} s.";
 "Поддерживается -TunnelType SSTP." = "Supported tunnel type: -TunnelType SSTP.";
 "Поддерживается вывод команды через | Out-Null." = "Use | Out-Null to discard command output.";
 "Поддерживаются уровни EncryptionLevel NoEncryption, Optional, Required и Maximum." = "Supported EncryptionLevel values are NoEncryption, Optional, Required, and Maximum.";
@@ -180,6 +190,7 @@
 "Полный режим IPv4. Обычные маршруты IPv6 временно заблокированы." = "Full IPv4 tunnel. Regular IPv6 routes are temporarily blocked.";
 "Пользовательский комплект CA" = "Custom CA bundle";
 "Порт" = "Port";
+"После разрыва сети приложение повторит подключение. Ошибка входа или сертификата остановит попытки." = "After a network drop the app retries the connection. An authentication or certificate error stops retries.";
 "Править списком…" = "Edit as list…";
 "Приложение проверяет имя сервера и использует корневые CA из общего комплекта." = "The app verifies the server name using the roots in the shared CA bundle.";
 "Проверка" = "Diagnostics";
@@ -196,6 +207,7 @@
 "Профиль удалён. " = "Profile deleted. ";
 "Размер скрипта Windows должен быть до 256 КБ." = "The Windows script must be 256 KB or smaller.";
 "Разрешение имени {1}." = "Resolving {1}.";
+"Светлая" = "Light";
 "Связка ключей: {1}" = "Keychain: {1}";
 "Связь с сетевым компонентом прервалась." = "Communication with the network component was interrupted.";
 "Сервер" = "Server";
@@ -205,7 +217,9 @@
 "Сертификат удалён из общего комплекта." = "Certificate removed from the shared bundle.";
 "Сертификаты" = "Certificates";
 "Сетевой компонент недоступен" = "Network component unavailable";
+"Системная" = "System";
 "Системное доверие macOS" = "macOS system trust";
+"Системный" = "System";
 "Системный маршрут до 1.1.1.1 · {1}, интерфейс SSTP · {2}." = "System route to 1.1.1.1 · {1}, SSTP interface · {2}.";
 "Системный резолвер не вернул IPv4 для {1} (код {2})." = "The system resolver returned no IPv4 address for {1} (code {2}).";
 "Системный резолвер: {1} → {2}." = "System resolver: {1} → {2}.";
@@ -221,10 +235,12 @@
 "Список маршрутов пуст." = "No routes yet.";
 "Строка {1}: {2}" = "Line {1}: {2}";
 "Строка {1}: укажите host и IPv4 или net и подсеть IPv4 с префиксом от /1 до /32." = "Line {1}: enter host followed by an IPv4 address, or net followed by an IPv4 subnet with a /1 to /32 prefix.";
+"Тема" = "Theme";
 "Тестовый HTTPS к {1}. DNS и трафик проверяются отдельно." = "Testing HTTPS to {1}. DNS and traffic are checked separately.";
 "Тип маршрута" = "Route type";
 "Трафик через VPN" = "Traffic through the VPN";
 "Требуется явный -TunnelType SSTP." = "Specify -TunnelType SSTP.";
+"Тёмная" = "Dark";
 "Удалить" = "Delete";
 "Удалить {1}" = "Remove {1}";
 "Удалить из общего комплекта" = "Remove from shared bundle";
@@ -236,6 +252,7 @@
 "Укажите IPv4-подсеть в -DestinationPrefix." = "Enter an IPv4 subnet for -DestinationPrefix.";
 "Укажите значение для -{1}." = "Enter a value for -{1}.";
 "Укажите имя профиля в -Name." = "Enter a profile name using -Name.";
+"Укажите имя сервера или IP-адрес." = "Enter a server name or IP address.";
 "Укажите имя сервера или IPv4." = "Enter a server name or IPv4 address.";
 "Укажите корректное доменное имя для DNS-суффикса." = "Enter a valid domain name for the DNS suffix.";
 "Укажите корректный IPv4-адрес для подключения к VPN-серверу." = "Enter a valid IPv4 address for the VPN server connection.";
@@ -246,6 +263,7 @@
 "Шифрование PPP Required или Maximum требует MS‑CHAPv2. Проверьте EncryptionLevel в профиле Windows." = "Required or Maximum PPP encryption needs MS‑CHAPv2. Check EncryptionLevel in the Windows profile.";
 "Шифрование внутри PPP" = "PPP encryption";
 "Эту переменную PowerShell нельзя переопределить." = "This PowerShell variable cannot be redefined.";
+"Язык приложения" = "App language";
 "маршрут отсутствует" = "route missing";
 "не найден" = "not found";
 "передача трафика через VPN" = "sending traffic through the VPN";

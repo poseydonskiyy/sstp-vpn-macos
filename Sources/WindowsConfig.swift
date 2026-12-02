@@ -105,10 +105,22 @@ enum WindowsConfig {
         }
         do {
             if let address = cmd.scalar("serveraddress") {
-                let endpoint = address.split(separator: ":", omittingEmptySubsequences: false)
-                guard (1...2).contains(endpoint.count) else { throw Failure(L("Укажите имя сервера или IPv4.")) }
-                profile.server = String(endpoint[0])
-                profile.port = endpoint.count == 2 ? String(endpoint[1]) : "443"
+                profile.port = "443"
+                if VPNRoute.isIPv6(address) {
+                    profile.server = address
+                } else if address.hasPrefix("["), let closing = address.firstIndex(of: "]") {
+                    profile.server = String(address[address.index(after: address.startIndex)..<closing])
+                    let suffix = address[address.index(after: closing)...]
+                    guard VPNRoute.isIPv6(profile.server), suffix.isEmpty || suffix.hasPrefix(":") else {
+                        throw Failure(L("Укажите имя сервера или IP-адрес."))
+                    }
+                    if !suffix.isEmpty { profile.port = String(suffix.dropFirst()) }
+                } else {
+                    let endpoint = address.split(separator: ":", omittingEmptySubsequences: false)
+                    guard (1...2).contains(endpoint.count) else { throw Failure(L("Укажите имя сервера или IP-адрес.")) }
+                    profile.server = String(endpoint[0])
+                    if endpoint.count == 2 { profile.port = String(endpoint[1]) }
+                }
                 try profile.validateEndpoint()
             }
             if let suffix = cmd.scalar("dnssuffix") {
@@ -116,6 +128,7 @@ enum WindowsConfig {
             }
         } catch { throw cmd.issue(error.localizedDescription) }
         if let split = cmd.scalar("splittunneling") { profile.fullTunnel = split != "true" }
+        if VPNRoute.isIPv6(profile.server), profile.fullTunnel != true { profile.useSystemRouteForServer = true }
         if let remember = cmd.scalar("remembercredential") { profile.remember = remember == "true" }
         if let timeout = cmd.scalar("idledisconnectseconds") {
             guard let seconds = UInt32(timeout), seconds <= Int32.max else {

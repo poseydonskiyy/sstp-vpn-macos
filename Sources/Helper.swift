@@ -2,6 +2,12 @@ import Foundation
 import Darwin
 import SystemConfiguration
 
+private struct TransportDrop: LocalizedError {
+    let message: String
+    var connectedFor: TimeInterval? = nil
+    var errorDescription: String? { message }
+}
+
 private let routePath = "/sbin/route"
 private let outputLock = NSLock()
 
@@ -105,7 +111,8 @@ private struct InstalledRoute {
 
 private func routeInfo(_ address: String, interface: String? = nil) throws -> [String: String] {
     let scope = interface.map { ["-ifscope", $0] } ?? []
-    return fields(try capture(routePath, ["-n", "get", "-inet"] + scope + [address]).text)
+    let family = VPNRoute.isIPv6(address) ? "-inet6" : "-inet"
+    return fields(try capture(routePath, ["-n", "get", family] + scope + [address]).text)
 }
 
 private struct IPv6RejectRoute {
@@ -155,15 +162,23 @@ private func physical(_ name: String) -> Bool {
     !name.isEmpty && !isTunnel(name) && !["lo", "gif", "stf"].contains(where: name.hasPrefix)
 }
 
-private func resolve(_ server: String) throws -> [String] {
+private func resolve(_ server: String, allowIPv6: Bool) throws -> [String] {
     if VPNRoute.ipv4(server) != nil { return [server] }
+    if allowIPv6 && VPNRoute.isIPv6(server) { return [server] }
     let result = try capture("/usr/bin/dscacheutil", ["-q", "host", "-a", "name", server])
     var addresses: [String] = []
+    var ipv6 = [String]()
     for line in result.text.components(separatedBy: .newlines) {
-        guard line.hasPrefix("ip_address:") else { continue }
-        let ip = line.dropFirst("ip_address:".count).trimmingCharacters(in: .whitespaces)
-        if VPNRoute.ipv4(ip) != nil, !addresses.contains(ip) { addresses.append(ip) }
+        let fields = line.split(separator: ":", maxSplits: 1)
+        guard fields.count == 2 else { continue }
+        let ip = fields[1].trimmingCharacters(in: .whitespaces)
+        if fields[0] == "ip_address", VPNRoute.ipv4(ip) != nil, !addresses.contains(ip) {
+            addresses.append(ip)
+        } else if allowIPv6, fields[0] == "ipv6_address", VPNRoute.isIPv6(ip), !ipv6.contains(ip) {
+            ipv6.append(ip)
+        }
     }
+    if addresses.isEmpty && !ipv6.isEmpty { return ipv6 }
     guard !addresses.isEmpty else { throw Failure(L("DNS не вернул IPv4-адрес для \(server).")) }
     return addresses
 }
@@ -432,7 +447,9 @@ private func run(_ request: VPNRequest, stop: StopSignal) throws {
     let systemRoute = profile.usesSystemRouteForServer
     let overrideIPv4 = try profile.transportIPv4()
     trace.event("L7 DNS", overrideIPv4 == nil ? L("Разрешение имени \(profile.server).") : L("Используется заданный IPv4."), next: .dns)
-    let ips = try overrideIPv4.map { [$0] } ?? resolve(profile.server)
+    let ips: [String]
+    do { ips = try overrideIPv4.map { [$0] } ?? resolve(profile.server, allowIPv6: systemRoute) }
+    catch let failure as Failure { throw TransportDrop(message: failure.localizedDescription) }
     let gateway = systemRoute || fullTunnel ? nil : try physicalGateway()
     let transportRoute: InstalledRoute?
     trace.event("L7 DNS", "\(profile.server):\(profile.port) · \(ips.joined(separator: ", ")).", next: .route)
@@ -443,7 +460,7 @@ private func run(_ request: VPNRequest, stop: StopSignal) throws {
         }
         let routeInterface = try routeInfo(ip)["interface"] ?? ""
         let interface = physical(routeInterface) ? routeInterface : try physicalGateway()?.interface
-        guard let interface else { throw Failure(L("Не найден обычный сетевой маршрут до \(ip).")) }
+        guard let interface else { throw TransportDrop(message: L("Не найден обычный сетевой маршрут до \(ip).")) }
         transportRoute = try pinTransportRoute(to: ip, interface: interface, owned: &owned)
         trace.event("L3 IPv4", L("Маршрут до VPN-сервера через \(interface)."))
     } else {
@@ -495,12 +512,13 @@ private func run(_ request: VPNRequest, stop: StopSignal) throws {
     process.standardOutput = logs
     process.standardError = logs
     let cAs = profile.trustMode == .custom ? ["--ca-cert", bundle.path] : []
-    let fixedAddress = fullTunnel ? ips[0] : overrideIPv4
+    let fixedAddress = fullTunnel || VPNRoute.isIPv6(ips[0]) ? ips[0] : overrideIPv4
     let target = fixedAddress ?? profile.server
+    let endpoint = VPNRoute.isIPv6(target) ? "[\(target)]:\(profile.port)" : "\(target):\(profile.port)"
     let host = fixedAddress == nil ? [] : ["--host", profile.server]
     var arguments = cAs + host + [
         "--user", profile.login, "--priv-dir", jail.path,
-        "--log-stderr", "--log-level", "3", "--tls-ext", "\(target):\(profile.port)",
+        "--log-stderr", "--log-level", "3", "--tls-ext", endpoint,
         "linkname", link, "nodetach", "logfd", "2", fullTunnel ? "defaultroute" : "nodefaultroute",
         "noauth", "mtu", "1400", "mru", "1400",
     ]
@@ -520,7 +538,9 @@ private func run(_ request: VPNRequest, stop: StopSignal) throws {
         try stop.check()
         guard process.isRunning else {
             _ = logDrain?.wait(timeout: .now() + .milliseconds(350))
-            throw Failure(trace.exitMessage(process.terminationStatus))
+            let message = trace.exitMessage(process.terminationStatus)
+            if trace.isRetryableDrop { throw TransportDrop(message: message) }
+            throw Failure(message)
         }
         if let found = currentPPP(link) {
             tunnel = found
@@ -590,6 +610,7 @@ private func run(_ request: VPNRequest, stop: StopSignal) throws {
     try stop.check()
     guard process.isRunning else { throw Failure(L("VPN-соединение завершилось (код \(process.terminationStatus)).")) }
     trace.event("VPN", L("Маршруты установлены."), next: .connected)
+    let connectedAt = ProcessInfo.processInfo.systemUptime
     emit("connected", tunnel)
     if fullTunnel && profile.diagnoseInternet == true {
         do {
@@ -608,7 +629,32 @@ private func run(_ request: VPNRequest, stop: StopSignal) throws {
         usleep(250_000)
     }
     try stop.check()
-    throw Failure(L("VPN-соединение завершилось (код \(process.terminationStatus)). Этап: \(trace.pendingLabel)."))
+    _ = logDrain?.wait(timeout: .now() + .milliseconds(350))
+    let message = L("VPN-соединение завершилось (код \(process.terminationStatus)). Этап: \(trace.pendingLabel).")
+    if trace.isRetryableDrop {
+        throw TransportDrop(message: message, connectedFor: ProcessInfo.processInfo.systemUptime - connectedAt)
+    }
+    throw Failure(message)
+}
+
+private func runSession(_ request: VPNRequest, stop: StopSignal) throws {
+    var policy = ReconnectPolicy()
+    while true {
+        try stop.check()
+        do { return try run(request, stop: stop) }
+        catch let drop as TransportDrop {
+            guard request.reconnectAfterDrop == true, let delay = policy.nextDelay(connectedFor: drop.connectedFor) else {
+                throw drop
+            }
+            try stop.check()
+            emit("log", drop.message)
+            emit("reconnecting", L("Повторное подключение через \(delay) с."))
+            for _ in 0..<(delay * 4) {
+                try stop.check()
+                usleep(250_000)
+            }
+        }
+    }
 }
 
 @main
@@ -640,7 +686,7 @@ struct Helper {
                 source.resume()
                 return source
             }
-            try withExtendedLifetime(signals) { try run(request, stop: stop) }
+            try withExtendedLifetime(signals) { try runSession(request, stop: stop) }
         } catch is CancellationError {
             emit("log", L("VPN отключён."))
         } catch {

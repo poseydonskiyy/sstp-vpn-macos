@@ -37,7 +37,7 @@ done
 /bin/cp Resources/Info.plist "$app/Contents/Info.plist"
 /bin/rm -f "$resources/default-ca.pem"
 /bin/cp Resources/AppIcon.icns "$resources/"
-/bin/cp -R Resources/{en,ru}.lproj "$resources/"
+/bin/cp -R Resources/{en,ru,es,de,fr}.lproj "$resources/"
 /bin/cp LICENSE "$resources/Licenses/SSTP VPN.txt"
 /usr/bin/tar -xOzf "$archives/sstp-client-1.0.20.tar.gz" sstp-client-1.0.20/COPYING > "$resources/Licenses/sstp-client.txt"
 /usr/bin/tar -xOzf "$archives/openssl-3.5.9.tar.gz" openssl-3.5.9/LICENSE.txt > "$resources/Licenses/OpenSSL.txt"

@@ -2,7 +2,7 @@
 
 [Читать по-русски](README.ru.md)
 
-A native macOS client for SSTP VPNs using PPP authentication. The Universal app runs on Apple Silicon and Intel with macOS 15 or later. It includes a modified build of the open-source `sstpc` client and uses the system `pppd`. English and Russian are available through macOS per-app language settings.
+A free, open-source macOS client for SSTP VPNs. The Universal app runs on Apple Silicon and Intel with macOS 15 or later. It includes a modified build of the `sstpc` client and uses the system `pppd`.
 
 ![The SSTP VPN connection window in English](docs/screenshots/connection-en.png)
 
@@ -10,17 +10,21 @@ A native macOS client for SSTP VPNs using PPP authentication. The Universal app 
 | --- | --- |
 | [![Routes and full-tunnel settings](docs/screenshots/routes-en.png)](docs/screenshots/routes-en.png) | [![Windows PowerShell import](docs/screenshots/import-en.png)](docs/screenshots/import-en.png) |
 
-The screenshots show the English interface with a sample profile.
+[![Dark theme and app preferences](docs/screenshots/settings-en.png)](docs/screenshots/settings-en.png)
+
+The screenshots show a sample profile.
 
 ## Install and connect
 
-1. Download the Universal ZIP from Releases, extract it, and move `SSTP VPN.app` to Applications. The ZIP includes the license and dependency notices.
+1. Download the Universal DMG from [Releases](https://github.com/poseydonskiyy/sstp-vpn-macos/releases/latest), open it, and drag **SSTP VPN** to **Applications**.
 2. Open the app, then enter your server and credentials or choose **Import PowerShell…** to import a Windows VPN profile.
 3. Click **Connect** and approve the macOS administrator prompt for the network helper. The app manages and disconnects its tunnel directly.
 
-To choose an app language, open **System Settings → General → Language & Region → Applications**. Add **SSTP VPN**, select English or Russian, and reopen the app. [Apple Support](https://support.apple.com/guide/mac-help/mh26684/mac)
+The shield in the macOS menu bar shows the tunnel status and gives you access to connection controls. Closing the main window keeps the app and its current VPN session in the menu bar. **Disconnect and quit** ends the session and lets the helper restore routes and DNS before the app exits.
 
-Local builds use ad hoc signing by default. If macOS blocks a downloaded build, review the download and its checksum before following Apple’s instructions for opening an app from an unidentified developer. [Apple Support](https://support.apple.com/en-us/102445)
+Open **Settings** inside the app to choose the system, light, or dark theme and switch among English, Russian, Spanish, German, and French. The three new translations cover the main interface. Selected diagnostics are shown in English. You can also enable automatic reconnect after a detected network drop. Retries are bounded and authentication or certificate errors stop them.
+
+The GitHub build uses ad hoc signing. If macOS blocks the downloaded app, review the download and its checksum before following Apple’s instructions for opening an app from an unidentified developer. [Apple Support](https://support.apple.com/en-us/102445)
 
 ## Windows profile import
 
@@ -41,6 +45,7 @@ Supported authentication choices are MS‑CHAPv2, CHAP (MD5) and PAP. You can sp
 - **Split tunnel** sends the routes in the **Routes** tab through the VPN. Add individual IPv4 hosts or CIDR networks. For a Windows import, `-SplitTunneling` selects this mode.
 - **Full tunnel** sends internet-bound IPv4 traffic through the VPN and temporarily blocks ordinary IPv6 internet routes. More specific routes still take precedence. Full tunnel requires an available system default route and VPN server internet forwarding to change your public IPv4. A tunnel route scoped to its own interface does not prevent connecting.
 - `-DnsSuffix` sets a search domain and uses VPN-provided DNS for that domain. Explicit DNS rules from `Add-VpnConnectionTriggerDnsConfiguration` apply after connecting. The app removes its DNS settings on disconnect. Imported Windows route metrics have no effect on macOS.
+- **IPv6 server transport** is available in split mode with **Use system route** enabled. Enter an IPv6 server address directly or use a server name with an AAAA record. The current PPP tunnel and profile routes carry IPv4. See [protocol compatibility](docs/COMPATIBILITY.md).
 
 ## Server trust and diagnostics
 
@@ -50,7 +55,7 @@ The default **macOS system trust** mode validates the server name and TLS certif
 
 ## Build from source
 
-Install Command Line Tools for Xcode with `xcode-select --install`, then run `./build.sh`. The output is `build/SSTP VPN.app`. The first build compiles OpenSSL and libevent for both architectures from the checksum-verified source archives in `Engine/Vendor`. Set `SSTP_SIGN_IDENTITY` to choose a macOS code signing identity.
+Install Command Line Tools for Xcode with `xcode-select --install`, then run `./build.sh`. The output is `build/SSTP VPN.app`. Run `./build-dmg.sh` in a graphical macOS session to make the drag-to-install image. The first build compiles OpenSSL and libevent for both architectures from the checksum-verified source archives in `Engine/Vendor`. Set `SSTP_SIGN_IDENTITY` to choose a macOS code signing identity.
 
 The sstp-client changes are in `Engine/macos.patch` and `Engine/sstp-macos-trust.h`. The application bundle includes the dependencies’ license texts. [sstp-client](https://gitlab.com/sstp-project/sstp-client) · [OpenSSL](https://www.openssl-library.org/) · [libevent](https://libevent.org/)
 

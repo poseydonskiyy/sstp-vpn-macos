@@ -2,17 +2,41 @@ import AppKit
 import Foundation
 import UniformTypeIdentifiers
 
+enum AppTheme: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .system: L("Системная")
+        case .light: L("Светлая")
+        case .dark: L("Тёмная")
+        }
+    }
+}
+
 @MainActor
 final class VPNModel: ObservableObject {
     enum State: Equatable {
-        case disconnected, connecting, connected(String), disconnecting
+        case disconnected, connecting, connected(String), reconnecting, disconnecting
 
         var label: String {
             switch self {
             case .disconnected: L("Не подключено")
             case .connecting: L("Подключение…")
             case .connected: L("Подключено")
+            case .reconnecting: L("Переподключение…")
             case .disconnecting: L("Отключение…")
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .disconnected: "shield"
+            case .connecting, .reconnecting: "arrow.triangle.2.circlepath"
+            case .connected: "checkmark.shield.fill"
+            case .disconnecting: "shield.slash"
             }
         }
     }
@@ -27,16 +51,31 @@ final class VPNModel: ObservableObject {
     @Published private(set) var logs: [String] = []
     @Published var error: String?
     @Published var notice: String?
+    @Published var theme = AppTheme(rawValue: UserDefaults.standard.string(forKey: "appTheme") ?? "") ?? .system {
+        didSet { UserDefaults.standard.set(theme.rawValue, forKey: "appTheme") }
+    }
+    @Published var languageOverride: AppLanguage? = UserDefaults.standard.string(forKey: "appLanguage").flatMap(AppLanguage.init(rawValue:)) {
+        didSet {
+            L10n.use(languageOverride ?? L10n.systemLanguage)
+            UserDefaults.standard.set(languageOverride?.rawValue, forKey: "appLanguage")
+        }
+    }
+    @Published var reconnectAfterDrop = UserDefaults.standard.bool(forKey: "reconnectAfterDrop") {
+        didSet { UserDefaults.standard.set(reconnectAfterDrop, forKey: "reconnectAfterDrop") }
+    }
     private var session: PrivilegedSession?
     private var pendingQuit = false
     private var passwords: [String: String] = [:]
 
     var busy: Bool { state != .disconnected }
+    var canConnect: Bool { !busy && engine != nil && library.selected != nil }
+    var awaitingConnection: Bool { state == .connecting || state == .reconnecting }
 
     init() {
         let library = Storage.load()
         self.library = library
         profile = library.selected?.settings ?? Profile()
+        L10n.use(languageOverride ?? L10n.systemLanguage)
         if let selected = library.selected, profile.remember { password = Storage.readPassword(selected.id) }
         refreshEngine()
         refreshCustomCertificates()
@@ -192,7 +231,8 @@ final class VPNModel: ObservableObject {
                 bundle = Certificates.pem(usableCA)
             }
             let request = VPNRequest(profile: profile, password: password,
-                                     certificates: bundle, language: L10n.language)
+                                     certificates: bundle, language: L10n.language,
+                                     reconnectAfterDrop: reconnectAfterDrop)
             _ = try request.validate()
             if profile.remember { try Storage.savePassword(password, for: selected.id) }
             try saveSettings()
@@ -285,6 +325,9 @@ final class VPNModel: ObservableObject {
         case "connected":
             if state != .disconnecting { state = .connected(event.message) }
             log(L("VPN подключён · \(event.message)."))
+        case "reconnecting":
+            if state != .disconnecting { state = .reconnecting }
+            log(event.message)
         case "log":
             log(event.message)
         case "error":

@@ -1,21 +1,38 @@
 import Foundation
 
-enum AppLanguage: String, Codable {
-    case en, ru
+enum AppLanguage: String, Codable, CaseIterable, Identifiable {
+    case en, ru, es, de, fr
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .en: "English"
+        case .ru: "Русский"
+        case .es: "Español"
+        case .de: "Deutsch"
+        case .fr: "Français"
+        }
+    }
 }
 
 enum L10n {
     private static let resources = Bundle.main.resourceURL
-    private(set) static var language = AppLanguage(
+    static let systemLanguage = AppLanguage(
         rawValue: Bundle.main.preferredLocalizations.first ?? ""
     ) ?? .en
-    private static var bundle = localizedBundle(language)
+    private static let lock = NSLock()
+    private static var selectedLanguage = systemLanguage
+    private static let bundles = Dictionary(uniqueKeysWithValues: AppLanguage.allCases.compactMap { language in
+        localizedBundle(language).map { (language, $0) }
+    })
+
+    static var language: AppLanguage { lock.withLock { selectedLanguage } }
 
     // The GUI follows macOS per-app language preferences. The privileged helper
     // receives the GUI's choice before it starts producing connection events.
     static func use(_ language: AppLanguage) {
-        self.language = language
-        bundle = localizedBundle(language)
+        lock.withLock { selectedLanguage = language }
     }
 
     private static func localizedBundle(_ language: AppLanguage) -> Bundle? {
@@ -24,7 +41,9 @@ enum L10n {
     }
 
     static func string(_ message: LocalizedMessage) -> String {
-        let template = bundle?.localizedString(forKey: message.key, value: message.key, table: nil) ?? message.key
+        let current = language
+        let fallback = current == .ru ? message.key : bundles[.en]?.localizedString(forKey: message.key, value: nil, table: nil) ?? message.key
+        let template = bundles[current]?.localizedString(forKey: message.key, value: fallback, table: nil) ?? fallback
         guard !message.arguments.isEmpty else { return template }
         // Scan the template once so braces in a profile name or an error stay literal.
         var result = ""

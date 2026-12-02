@@ -28,8 +28,8 @@ for (points, scale, type) in representations {
                             space: srgb, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     let unit = CGFloat(pixels) / 1024
     context.scaleBy(x: unit, y: unit)
-    let plate = CGPath(roundedRect: CGRect(x: 86, y: 95, width: 852, height: 852),
-                       cornerWidth: 195, cornerHeight: 195, transform: nil)
+    let plate = CGPath(roundedRect: CGRect(x: 78, y: 94, width: 868, height: 868),
+                       cornerWidth: 202, cornerHeight: 202, transform: nil)
 
     context.saveGState()
     context.setShadow(offset: CGSize(width: 0, height: -22 * unit),
@@ -43,12 +43,12 @@ for (points, scale, type) in representations {
     context.addPath(plate)
     context.clip()
     let gradient = CGGradient(colorsSpace: srgb,
-                              colors: [color(0.08, 0.38, 0.47), color(0.035, 0.12, 0.24)] as CFArray,
-                              locations: [0, 1])!
+                              colors: [color(0.09, 0.68, 0.57), color(0.025, 0.29, 0.34), color(0.028, 0.109, 0.20)] as CFArray,
+                              locations: [0, 0.57, 1])!
     context.drawLinearGradient(gradient, start: CGPoint(x: 168, y: 947),
                                end: CGPoint(x: 840, y: 112), options: [])
     context.addPath(plate)
-    context.setStrokeColor(color(0.64, 0.96, 0.98, 0.28))
+    context.setStrokeColor(color(0.66, 0.99, 0.93, 0.42))
     context.setLineWidth(8)
     context.strokePath()
     context.restoreGState()
@@ -64,22 +64,18 @@ for (points, scale, type) in representations {
     shield.closeSubpath()
     context.addPath(shield)
     context.setLineJoin(.round)
-    context.setFillColor(color(0.035, 0.24, 0.32, 0.5))
-    context.setStrokeColor(color(0.78, 0.99, 1))
-    context.setLineWidth(29)
+    context.setFillColor(color(0.025, 0.14, 0.21, 0.65))
+    context.setStrokeColor(color(0.84, 1, 0.97))
+    context.setLineWidth(33)
     context.drawPath(using: .fillStroke)
 
     context.setLineCap(.round)
-    context.setLineWidth(27)
-    context.setStrokeColor(color(0.35, 0.92, 0.87))
-    context.move(to: CGPoint(x: 422, y: 465))
-    context.addCurve(to: CGPoint(x: 602, y: 566),
-                     control1: CGPoint(x: 512, y: 465), control2: CGPoint(x: 512, y: 566))
+    context.setLineWidth(37)
+    context.setStrokeColor(color(0.28, 1, 0.79))
+    context.move(to: CGPoint(x: 401, y: 495))
+    context.addLine(to: CGPoint(x: 479, y: 421))
+    context.addLine(to: CGPoint(x: 619, y: 582))
     context.strokePath()
-    context.setFillColor(color(0.61, 1, 0.92))
-    for point in [CGPoint(x: 419, y: 465), CGPoint(x: 605, y: 566)] {
-        context.fillEllipse(in: CGRect(x: point.x - 25, y: point.y - 25, width: 50, height: 50))
-    }
 
     let bitmap = NSBitmapImageRep(cgImage: context.makeImage()!)
     let png = bitmap.representation(using: .png, properties: [:])!

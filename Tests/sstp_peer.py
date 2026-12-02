@@ -39,7 +39,7 @@ def create_certificates(folder):
             "-keyout", str(folder / "leaf.key"), "-out", str(folder / "leaf.csr"))
     (folder / "leaf.conf").write_text(
         "basicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n"
-        "subjectAltName=DNS:localhost,DNS:*.fixture.test\n")
+        "subjectAltName=DNS:localhost,DNS:*.fixture.test,IP:::1\n")
     openssl("x509", "-req", "-in", str(folder / "leaf.csr"), "-CA", str(folder / "root.pem"),
             "-CAkey", str(folder / "root.key"), "-set_serial", "1", "-days", "1",
             "-extfile", str(folder / "leaf.conf"), "-out", str(folder / "leaf.pem"))
@@ -219,9 +219,10 @@ def serve(tls, method, cert, accept_password):
     return "TLS, PPP authentication, Crypto Binding and IPCP passed"
 
 
-def run_case(engine, folder, context, cert, method=None, ca=True, hostname="localhost", correct=True):
+def run_case(engine, folder, context, cert, method=None, ca=True, hostname="localhost", correct=True, ipv6=False):
     outcome = queue.Queue()
-    with socket.create_server(("127.0.0.1", 0)) as listener:
+    address, family = ("::1", socket.AF_INET6) if ipv6 else ("127.0.0.1", socket.AF_INET)
+    with socket.create_server((address, 0), family=family) as listener:
         listener.settimeout(10)
 
         def server():
@@ -232,6 +233,8 @@ def run_case(engine, folder, context, cert, method=None, ca=True, hostname="loca
                     with context.wrap_socket(connection, server_side=True) as tls:
                         if method is None:
                             delivered = tls.recv(4096)
+                            if delivered and hostname == "::1":
+                                assert b"Host: [::1]\r\n" in delivered
                             outcome.put(delivered.startswith(b"SSTP_DUPLEX_POST"))
                         else:
                             outcome.put(serve(tls, method, cert, correct))
@@ -250,7 +253,8 @@ def run_case(engine, folder, context, cert, method=None, ca=True, hostname="loca
             command.append("--nolaunchpppd")
         if ca:
             command += ["--ca-cert", str(folder / "root.pem")]
-        command += [f"127.0.0.1:{listener.getsockname()[1]}"]
+        endpoint = f"[{address}]" if ipv6 else address
+        command += [f"{endpoint}:{listener.getsockname()[1]}"]
         if method is not None:
             command += ["noauth", "nodefaultroute", "nodetach", "logfd", "2", "nomppe", "noipv6",
                         "novj", "noipdefault", "ipcp-accept-local",
@@ -278,7 +282,7 @@ def run_case(engine, folder, context, cert, method=None, ca=True, hostname="loca
         assert PASSWORD.decode() not in log
         if isinstance(result, Exception):
             raise AssertionError(log) from result
-        print(f"{method or hostname}: {result}")
+        print(f"{method or hostname} ({'IPv6' if ipv6 else 'IPv4'}): {result}")
         return result
 
 
@@ -298,6 +302,8 @@ def main():
         assert run_case(args.engine, folder, context, cert, hostname="other.test") is False
         assert run_case(args.engine, folder, context, cert, hostname="vpn.fixture.test") is True
         assert run_case(args.engine, folder, context, cert) is True
+        assert run_case(args.engine, folder, context, cert, hostname="vpn.fixture.test", ipv6=True) is True
+        assert run_case(args.engine, folder, context, cert, hostname="::1", ipv6=True) is True
         if args.ppp:
             for method in METHODS:
                 assert "IPCP passed" in run_case(args.engine, folder, context, cert, method=method)
