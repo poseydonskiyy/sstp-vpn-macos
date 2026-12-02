@@ -284,6 +284,32 @@ struct VPNWindow: View {
                 Text(L("После разрыва сети приложение повторит подключение. Ошибка входа или сертификата остановит попытки."))
                     .font(.callout).foregroundStyle(.secondary)
             }
+            Panel {
+                Text(L("Разрешение macOS")).font(.headline)
+                Text(L("Разрешение администратора действует, пока SSTP VPN открыт, в том числе в строке меню."))
+                    .font(.callout).foregroundStyle(.secondary)
+                Text(L("Установите службу, чтобы подключаться без запроса администратора после перезапуска приложения или Mac."))
+                    .font(.callout).foregroundStyle(.secondary)
+                if model.serviceStatus == .needsApproval {
+                    Text(L("Подтвердите доступ к службе для этой сборки и пользователя."))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                HStack {
+                    if model.serviceStatus == .installed {
+                        Label(L("Системная служба установлена"), systemImage: "checkmark.circle")
+                    } else {
+                        Button(model.serviceStatus == .absent ? L("Установить службу…") : L("Обновить службу…")) {
+                            model.changeService(.install)
+                        }
+                    }
+                    if model.serviceStatus != .absent {
+                        Button(L("Удалить службу…"), role: .destructive) { model.changeService(.remove) }
+                    }
+                    if model.serviceChanging { ProgressView().controlSize(.small) }
+                }
+                .disabled(model.busy || model.serviceChanging)
+                if let notice = model.serviceNotice { Text(notice).font(.caption).foregroundStyle(.secondary) }
+            }
         }
     }
 
@@ -484,6 +510,13 @@ struct VPNWindow: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(model.logs.joined(separator: "\n"), forType: .string)
                 }.disabled(model.logs.isEmpty)
+                Button(L("Скопировать диагностику")) {
+                    guard let report = model.supportReport else { return }
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(report.text, forType: .string)
+                }
+                .disabled(model.supportReport == nil)
+                .help(L("Отчёт по последней попытке подключения. Использует метки вместо адресов и имён."))
                 Button(L("Очистить")) { model.clearLog() }.disabled(model.logs.isEmpty)
             }
             if model.profile.fullTunnel == true && model.library.selected != nil {

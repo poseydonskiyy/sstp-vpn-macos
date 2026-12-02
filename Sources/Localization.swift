@@ -1,7 +1,8 @@
 import Foundation
 
 enum AppLanguage: String, Codable, CaseIterable, Identifiable {
-    case en, ru, es, de, fr
+    case en, ru, es, de, fr, ja
+    case zhHans = "zh-Hans"
 
     var id: Self { self }
 
@@ -12,6 +13,8 @@ enum AppLanguage: String, Codable, CaseIterable, Identifiable {
         case .es: "Español"
         case .de: "Deutsch"
         case .fr: "Français"
+        case .ja: "日本語"
+        case .zhHans: "简体中文"
         }
     }
 }

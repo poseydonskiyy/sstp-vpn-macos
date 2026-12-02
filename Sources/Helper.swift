@@ -11,34 +11,17 @@ private struct TransportDrop: LocalizedError {
 private let routePath = "/sbin/route"
 private let outputLock = NSLock()
 
-private func emit(_ type: String, _ message: String) {
+private var outputDescriptor = STDOUT_FILENO
+private var outputFailed = false
+
+private func emit(_ type: String, _ message: String) { emitEvent(VPNEvent(type: type, message: message)) }
+
+private func emitEvent(_ event: VPNEvent) {
     outputLock.lock()
     defer { outputLock.unlock() }
-    if let encoded = try? JSONEncoder().encode(VPNEvent(type: type, message: message)) {
-        var line = encoded
-        line.append(10)
-        _ = try? FileHandle.standardOutput.write(contentsOf: line)
-    }
-}
-
-private final class StopSignal {
-    private let lock = NSLock()
-    private var received = false
-    var requested: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return received
-    }
-
-    func request() {
-        lock.lock()
-        received = true
-        lock.unlock()
-    }
-
-    func check() throws {
-        if requested { throw CancellationError() }
-    }
+    guard !outputFailed else { return }
+    do { try writeWorkerMessage(event, to: outputDescriptor) }
+    catch { outputFailed = true }
 }
 
 private func capture(_ path: String, _ args: [String]) throws -> (status: Int32, text: String) {
@@ -318,14 +301,18 @@ private func installDNSRule(_ rule: DNSRule, search: Bool, key: CFString) throws
 }
 
 private func redirectLogs(_ pipe: Pipe, password: String, login: String, dns: PeerDNS?,
-                          trace: ConnectionTrace) -> DispatchGroup {
+                          trace: ConnectionTrace, stopping: StopSignal) -> DispatchGroup {
     let drained = DispatchGroup()
     let reader = pipe.fileHandleForReading
     DispatchQueue.global(qos: .utility).async(group: drained) {
         defer { try? reader.close() }
         var pending = Data()
         var buffer = [UInt8](repeating: 0, count: 4096)
-        while true {
+        while !stopping.requested {
+            var entry = pollfd(fd: reader.fileDescriptor, events: Int16(POLLIN), revents: 0)
+            let ready = poll(&entry, 1, 250)
+            if ready == 0 || (ready < 0 && errno == EINTR) { continue }
+            guard ready > 0 else { break }
             let count = buffer.withUnsafeMutableBytes { bytes in
                 Darwin.read(reader.fileDescriptor, bytes.baseAddress, bytes.count)
             }
@@ -349,8 +336,20 @@ private func redirectLogs(_ pipe: Pipe, password: String, login: String, dns: Pe
     return drained
 }
 
+func acquireVPNLock() throws -> Int32 {
+    let fd = open("/var/run/ru.sstpgui.mac.lock", O_CREAT | O_NOFOLLOW | O_RDWR | O_CLOEXEC, 0o600)
+    guard fd >= 0 else { throw Failure(L("Не удалось создать блокировку VPN в /var/run.")) }
+    guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+        close(fd)
+        throw Failure(L("Клиент SSTP уже подключается или работает."))
+    }
+    return fd
+}
+
 private func run(_ request: VPNRequest, stop: StopSignal) throws {
-    let trace = ConnectionTrace { emit("log", $0) }
+    let trace = ConnectionTrace(observe: {
+        emitEvent(VPNEvent(type: "diagnostic", message: "", diagnostic: $0))
+    }) { emit("log", $0) }
     let routes = try request.validate()
     let suffix = try request.profile.dnsSuffix.map(Profile.normalizedDNSSuffix)
     var dnsRules = try request.profile.validatedDNSRules()
@@ -365,10 +364,8 @@ private func run(_ request: VPNRequest, stop: StopSignal) throws {
     if request.profile.trustMode == .custom, try !Certificates.parse(request.certificates).allSatisfy(\.current) {
         throw Failure(L("Замените сертификаты с истёкшим или ещё не начавшимся сроком действия."))
     }
-    let lock = open("/var/run/ru.sstpgui.mac.lock", O_CREAT | O_NOFOLLOW | O_RDWR | O_CLOEXEC, 0o600)
-    guard lock >= 0 else { throw Failure(L("Не удалось создать блокировку VPN в /var/run.")) }
+    let lock = try acquireVPNLock()
     defer { close(lock) }
-    guard flock(lock, LOCK_EX | LOCK_NB) == 0 else { throw Failure(L("Клиент SSTP уже подключается или работает.")) }
 
     let defaults = fullTunnel
         ? try routeTable("inet") + routeTable("inet6")
@@ -381,6 +378,7 @@ private func run(_ request: VPNRequest, stop: StopSignal) throws {
 
     let process = Process()
     var logDrain: DispatchGroup?
+    let stopLogs = StopSignal()
     let dns = peerSuffix.map { _ in PeerDNS() }
     var dnsStores: [(store: SCDynamicStore, key: CFString)] = []
     var owned: [InstalledRoute] = []
@@ -430,7 +428,10 @@ private func run(_ request: VPNRequest, stop: StopSignal) throws {
             if process.isRunning { kill(process.processIdentifier, SIGKILL) }
             process.waitUntilExit()
         }
-        _ = logDrain?.wait(timeout: .now() + .milliseconds(750))
+        if logDrain?.wait(timeout: .now() + .milliseconds(750)) == .timedOut {
+            stopLogs.request()
+            logDrain?.wait()
+        }
         try? FileManager.default.removeItem(atPath: directory)
     }
 
@@ -533,7 +534,7 @@ private func run(_ request: VPNRequest, stop: StopSignal) throws {
     try passwordPipe.fileHandleForWriting.write(contentsOf: Data((request.password + "\n").utf8))
     try passwordPipe.fileHandleForWriting.close()
     try process.run()
-    logDrain = redirectLogs(logs, password: request.password, login: profile.login, dns: dns, trace: trace)
+    logDrain = redirectLogs(logs, password: request.password, login: profile.login, dns: dns, trace: trace, stopping: stopLogs)
     for _ in 0..<180 {
         try stop.check()
         guard process.isRunning else {
@@ -664,34 +665,50 @@ struct Helper {
         do {
             guard geteuid() == 0 else { throw Failure(L("Для VPN требуется разрешение администратора macOS.")) }
             // macOS pppd opens the private options file under its real UID.
-            // Match sudo's root identity before launching sstpc and pppd.
             guard setgid(0) == 0, setuid(0) == 0,
                   getuid() == 0, geteuid() == 0, getgid() == 0, getegid() == 0 else {
                 throw Failure(L("Не удалось подготовить права администратора для pppd."))
             }
-            guard let line = readLine(), line.utf8.count <= 400 * 1024 else {
-                throw Failure(L("Не удалось прочитать настройки VPN."))
-            }
-            let request = try JSONDecoder().decode(VPNRequest.self, from: Data(line.utf8))
-            if let language = request.language { L10n.use(language) }
-            let stop = StopSignal()
-            DispatchQueue.global(qos: .userInitiated).async {
-                _ = readLine()
-                stop.request()
-            }
+            let stopping = StopSignal()
             for number in [SIGTERM, SIGINT, SIGHUP] { signal(number) { _ in } }
             let signals = [SIGTERM, SIGINT, SIGHUP].map { number in
                 let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
-                source.setEventHandler { stop.request() }
+                source.setEventHandler { stopping.request() }
                 source.resume()
                 return source
             }
-            try withExtendedLifetime(signals) { try runSession(request, stop: stop) }
-        } catch is CancellationError {
-            emit("log", L("VPN отключён."))
+            try withExtendedLifetime(signals) {
+                switch CommandLine.arguments.dropFirst().first {
+                case "--maintenance":
+                    emit("ready", "")
+                    if let request = try WorkerReader(STDIN_FILENO).next(ServiceMaintenance.self, until: { stopping.requested }) {
+                        L10n.use(request.language)
+                        try ServiceInstaller.apply(request)
+                    }
+                    emit("finished", "")
+                case "--daemon":
+                    try ServiceDaemon.run(client: NetworkService.approvedClient(), stopping: { stopping.requested }) { input in
+                        outputLock.withLock {
+                            outputDescriptor = input
+                            outputFailed = false
+                        }
+                        defer { outputLock.withLock { outputDescriptor = STDOUT_FILENO } }
+                        emit("ready", "")
+                        try Worker(run: runSession, emit: emit).serve(input: input, stopping: stopping)
+                    }
+                case nil:
+                    emit("ready", "")
+                    try Worker(run: runSession, emit: emit).serve(input: STDIN_FILENO, stopping: stopping)
+                default:
+                    throw Failure(L("Неизвестная команда сетевого компонента."))
+                }
+            }
         } catch {
-            emit("error", error.localizedDescription)
+            if CommandLine.arguments.contains("--daemon") {
+                fputs(error.localizedDescription + "\n", stderr)
+            } else {
+                emit("error", error.localizedDescription)
+            }
         }
-        emit("finished", "")
     }
 }

@@ -6,25 +6,35 @@ A free, open-source macOS client for SSTP VPNs. The Universal app runs on Apple 
 
 ![The SSTP VPN connection window in English](docs/screenshots/connection-en.png)
 
-| Routes | PowerShell import |
+| Routes and DNS | PowerShell import |
 | --- | --- |
-| [![Routes and full-tunnel settings](docs/screenshots/routes-en.png)](docs/screenshots/routes-en.png) | [![Windows PowerShell import](docs/screenshots/import-en.png)](docs/screenshots/import-en.png) |
+| [![Routes and DNS](docs/screenshots/routes-en.png)](docs/screenshots/routes-en.png) | [![PowerShell import](docs/screenshots/import-en.png)](docs/screenshots/import-en.png) |
 
-[![Dark theme and app preferences](docs/screenshots/settings-en.png)](docs/screenshots/settings-en.png)
+| macOS authorization and languages | Connection log and diagnostics |
+| --- | --- |
+| [![macOS authorization and languages](docs/screenshots/settings-en.png)](docs/screenshots/settings-en.png) | [![Connection log and diagnostics](docs/screenshots/journal-en.png)](docs/screenshots/journal-en.png) |
 
-The screenshots show a sample profile.
+[Server trust and CA certificates](docs/screenshots/certificates-en.png)
+
+The screenshots use a sample profile. Settings are also shown in [Japanese](docs/screenshots/settings-ja.png) and [Simplified Chinese](docs/screenshots/settings-zh-Hans.png).
 
 ## Install and connect
 
 1. Download the Universal DMG from [Releases](https://github.com/poseydonskiyy/sstp-vpn-macos/releases/latest), open it, and drag **SSTP VPN** to **Applications**.
 2. Open the app, then enter your server and credentials or choose **Import PowerShell…** to import a Windows VPN profile.
-3. Click **Connect** and approve the macOS administrator prompt for the network helper. The app manages and disconnects its tunnel directly.
+3. Click **Connect** and approve the macOS administrator prompt for the network helper. SSTP VPN can reuse the same authorization until you quit the app.
 
 The shield in the macOS menu bar shows the tunnel status and gives you access to connection controls. Closing the main window keeps the app and its current VPN session in the menu bar. **Disconnect and quit** ends the session and lets the helper restore routes and DNS before the app exits.
 
-Open **Settings** inside the app to choose the system, light, or dark theme and switch among English, Russian, Spanish, German, and French. The three new translations cover the main interface. Selected diagnostics are shown in English. You can also enable automatic reconnect after a detected network drop. Retries are bounded and authentication or certificate errors stop them.
+Open **Settings** inside the app to choose the system, light, or dark theme and switch among English, Russian, Spanish, German, French, Japanese, and Simplified Chinese. Some technical messages use English fallback. You can also enable automatic reconnect after a detected network drop. Retries are bounded and authentication or certificate errors stop them.
 
 The GitHub build uses ad hoc signing. If macOS blocks the downloaded app, review the download and its checksum before following Apple’s instructions for opening an app from an unidentified developer. [Apple Support](https://support.apple.com/en-us/102445)
+
+### Optional system network service
+
+To keep administrator authorization across app and Mac restarts, open **Settings → macOS authorization → Install service…** and approve the macOS prompt. The system service starts on demand and accepts requests from the user and exact app build approved at installation. After an app update, choose **Update service…** to approve the new build. The tunnel ends when you quit the app. **Remove service…** removes the service and its installed files. Remove it here before moving the app to Trash.
+
+Use the profile’s **Save password in Keychain** option to keep your VPN credentials across restarts. Installing the service only changes how the network helper receives macOS administrator authorization.
 
 ## Windows profile import
 
@@ -51,7 +61,9 @@ Supported authentication choices are MS‑CHAPv2, CHAP (MD5) and PAP. You can sp
 
 The default **macOS system trust** mode validates the server name and TLS certificate chain using macOS trust settings. For a private certificate authority, select **Custom CA bundle** in **Certificates** and import its root and any required intermediates in PEM or DER format. This local bundle can be updated or replaced and is shared by profiles that select it.
 
-**Log** shows connection progress through DNS, IPv4 routing, TCP, TLS, SSTP, PPP authentication, and IPCP. Full tunnel has an optional internet check that makes HTTPS requests to Cloudflare. The app closes its tunnel when you quit. `-IdleDisconnectSeconds` sets the PPP idle timeout for an imported connection.
+**Log** shows connection progress through DNS, IPv4 routing, TCP, TLS, SSTP, PPP authentication, and IPCP. Full tunnel has an optional internet check that makes HTTPS requests to Cloudflare. `-IdleDisconnectSeconds` sets the PPP idle timeout for an imported connection.
+
+Use **Copy diagnostics** after a connection attempt to copy a support report to the clipboard. It records stages and timings, tunnel mode, PPP options, routes, and DNS settings for the latest attempt. The report uses aliases for hostnames and IP addresses, preserves route prefixes, and excludes credentials and raw log lines. The app copies it locally. Use **Copy** in the log when you need the original detailed log.
 
 ## Build from source
 
@@ -61,7 +73,7 @@ The sstp-client changes are in `Engine/macos.patch` and `Engine/sstp-macos-trust
 
 ## Compatibility checks
 
-Run `Tests/check-import.sh` to check profile import. Set `SSTP_TEST_OPENSSL` to the path to an OpenSSL 3 executable and run `python3 Tests/sstp_peer.py 'build/SSTP VPN.app/Contents/MacOS/sstpc'` to test macOS trust against a loopback TLS peer. With administrator privileges, `--ppp` also checks positive and negative password cases, SSTP Crypto Binding and IPv4 IPCP through the system `pppd`. The fixture uses test certificates, loopback TCP, and documentation IPv4 ranges for PPP.
+Run `Tests/check-import.sh` to check profile import, localization and diagnostic reports. Run `Tests/check-worker.sh` to check the helper protocol and local peer authorization. Set `SSTP_TEST_OPENSSL` to the path to an OpenSSL 3 executable and run `python3 Tests/sstp_peer.py 'build/SSTP VPN.app/Contents/MacOS/sstpc'` to test macOS trust against a loopback TLS peer. With administrator privileges, `--ppp` also checks positive and negative password cases, SSTP Crypto Binding and IPv4 IPCP through the system `pppd`. The fixture uses test certificates, loopback TCP, and documentation IPv4 ranges for PPP.
 
 ## License
 

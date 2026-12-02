@@ -247,9 +247,47 @@ struct VPNRequest: Codable {
     }
 }
 
+struct VPNDiagnostic: Codable {
+    enum Phase: Int, Codable {
+        case preparation, dns, route, tcp, tls, http, sstp, ppp, authentication, ipcp, routing, connected
+
+        var reportLabel: String {
+            switch self {
+            case .preparation: "network helper"
+            case .dns: "server DNS"
+            case .route: "route to VPN server"
+            case .tcp: "TCP"
+            case .tls: "TLS"
+            case .http: "SSTP HTTP handshake"
+            case .sstp: "SSTP negotiation"
+            case .ppp: "PPP negotiation"
+            case .authentication: "PPP authentication result"
+            case .ipcp: "IPCP IPv4 assignment"
+            case .routing: "routes and DNS configuration"
+            case .connected: "VPN traffic"
+            }
+        }
+    }
+
+    enum Finding: String, Codable {
+        case pppRejected = "PPP authentication rejected"
+        case closedDuringPPP = "Peer closed the transport before the PPP authentication result"
+        case dnsProbeFailed = "Internet check: DNS failed"
+        case tcpProbeFailed = "Internet check: TCP failed"
+        case tlsProbeFailed = "Internet check: TLS failed"
+        case httpProbe = "Internet check: HTTP result"
+    }
+
+    let elapsedMilliseconds: UInt64
+    var phase: Phase? = nil
+    var finding: Finding? = nil
+    var code: Int? = nil
+}
+
 struct VPNEvent: Codable {
     let type: String
     let message: String
+    var diagnostic: VPNDiagnostic? = nil
 }
 
 enum Engine {

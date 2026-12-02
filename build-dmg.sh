@@ -12,6 +12,7 @@ stage="$(mktemp -d)"
 stage="$(cd "$stage" && pwd -P)"
 mount="$stage/mount"
 volume="SSTP VPN ${version}"
+layout_volume="SSTP VPN Layout ${stage##*.}"
 cleanup() {
     if /sbin/mount | /usr/bin/awk -v path="$mount" 'index($0, " on " path " (") { found = 1 } END { exit !found }'; then
         /usr/bin/hdiutil detach "$mount" -quiet || return
@@ -25,13 +26,14 @@ ln -s /Applications "$stage/files/Applications"
 xcrun swift -module-cache-path "$stage/cache" "$project/Resources/MakeDMGBackground.swift" \
     "$stage/files/.background/install.png"
 
-/usr/bin/hdiutil create -quiet -volname "$volume" -fs HFS+ -format UDRW -srcfolder "$stage/files" "$stage/layout.dmg"
+/usr/bin/hdiutil create -quiet -volname "$layout_volume" -fs HFS+ -format UDRW -srcfolder "$stage/files" "$stage/layout.dmg"
 /usr/bin/hdiutil attach -quiet -nobrowse -mountpoint "$mount" "$stage/layout.dmg"
 /usr/bin/osascript - "$mount" <<'APPLESCRIPT'
 on run argv
     set mountedFolder to POSIX file (item 1 of argv) as alias
     tell application "Finder"
         open mountedFolder
+        delay 0.5
         set installerWindow to container window of mountedFolder
         set current view of installerWindow to icon view
         set toolbar visible of installerWindow to false
@@ -51,6 +53,7 @@ on run argv
     end tell
 end run
 APPLESCRIPT
+/usr/sbin/diskutil renameVolume "$mount" "$volume" > /dev/null
 /usr/bin/hdiutil detach "$mount" -quiet
 /usr/bin/hdiutil convert -quiet "$stage/layout.dmg" -format UDZO -imagekey zlib-level=9 -o "$output"
 /usr/bin/hdiutil verify -quiet "$output"

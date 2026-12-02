@@ -107,3 +107,17 @@
 "Укажите один адрес или одну подсеть." = "Saisissez une seule adresse ou un seul sous-réseau.";
 "Шифрование внутри PPP" = "Chiffrement PPP";
 "Язык приложения" = "Langue de l’app";
+
+/* Network authorization and service */
+"Разрешение macOS" = "Autorisation macOS";
+"Разрешение администратора действует, пока SSTP VPN открыт, в том числе в строке меню." = "L’autorisation administrateur reste valable tant que SSTP VPN est ouvert, y compris dans la barre des menus.";
+"Установите службу, чтобы подключаться без запроса администратора после перезапуска приложения или Mac." = "Installez le service pour vous connecter sans demande administrateur après le redémarrage de l’app ou du Mac.";
+"Подтвердите доступ к службе для этой сборки и пользователя." = "Autorisez l’accès au service pour cette version et cet utilisateur.";
+"Системная служба установлена" = "Service système installé";
+"Установить службу…" = "Installer le service…";
+"Обновить службу…" = "Mettre à jour le service…";
+"Удалить службу…" = "Supprimer le service…";
+"Системная служба готова к подключениям." = "Le service système est prêt pour les connexions.";
+"Системная служба удалена." = "Le service système a été supprimé.";
+"Скопировать диагностику" = "Copier le diagnostic";
+"Отчёт по последней попытке подключения. Использует метки вместо адресов и имён." = "Rapport de la dernière tentative de connexion avec des alias pour les noms et adresses.";

@@ -269,3 +269,25 @@
 "передача трафика через VPN" = "sending traffic through the VPN";
 "подготовка" = "preparation";
 "системный маршрут к {1}" = "system route to {1}";
+
+/* Network authorization and service */
+"Разрешение macOS" = "macOS authorization";
+"Разрешение администратора действует, пока SSTP VPN открыт, в том числе в строке меню." = "Administrator authorization lasts while SSTP VPN is running, including in the menu bar.";
+"Установите службу, чтобы подключаться без запроса администратора после перезапуска приложения или Mac." = "Install the service to connect without an administrator prompt after restarting the app or your Mac.";
+"Подтвердите доступ к службе для этой сборки и пользователя." = "Approve service access for this build and user.";
+"Системная служба установлена" = "System service installed";
+"Установить службу…" = "Install service…";
+"Обновить службу…" = "Update service…";
+"Удалить службу…" = "Remove service…";
+"Системная служба готова к подключениям." = "The system service is ready for connections.";
+"Системная служба удалена." = "The system service was removed.";
+"Не удалось прочитать данные сетевого компонента." = "Could not read data from the network helper.";
+"Размер команды сетевого компонента превышает допустимый." = "The network helper command is too large.";
+"Неизвестная команда сетевого компонента." = "Unknown network helper command.";
+"Не удалось подтвердить подпись этой копии SSTP VPN." = "Could not verify the signature of this copy of SSTP VPN.";
+"Небезопасный путь системной службы: {1}." = "Unsafe system service path: {1}.";
+"launchd не выполнил операцию: {1}." = "launchd could not complete the operation: {1}.";
+"Служба установлена, но сетевой компонент не отвечает." = "The service is installed, but the network helper is not responding.";
+"Системная служба недоступна. Используется разрешение на время работы приложения." = "The system service is unavailable. Using authorization for this app session.";
+"Скопировать диагностику" = "Copy diagnostics";
+"Отчёт по последней попытке подключения. Использует метки вместо адресов и имён." = "Report for the latest connection attempt, with aliases for names and addresses.";

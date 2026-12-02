@@ -4,12 +4,40 @@ import Foundation
 struct WindowsImportTests {
     static func main() throws {
         if CommandLine.arguments.contains("--check-extra-languages") {
-            for (language, label) in [(AppLanguage.es, "Conexión"), (.de, "Verbindung"), (.fr, "Connexion")] {
+            for (language, label) in [(AppLanguage.es, "Conexión"), (.de, "Verbindung"), (.fr, "Connexion"), (.ja, "接続"), (.zhHans, "连接")] {
                 L10n.use(language)
                 precondition(L("Подключение") == label, label)
                 precondition(L("Ожидается конец команды.") == "Expected the end of a command.")
             }
-            print("Spanish, German, French, and English diagnostic fallback passed")
+            print("All five additional languages and English diagnostic fallback passed")
+            return
+        }
+        if CommandLine.arguments.contains("--check-system-language") {
+            precondition(L10n.language.rawValue == CommandLine.arguments.last, L10n.language.rawValue)
+            print("Detected macOS language \(L10n.language.rawValue)")
+            return
+        }
+        if CommandLine.arguments.contains("--check-support-report") {
+            var profile = Profile()
+            profile.server = "vpn.fixture.test"
+            profile.login = "private-test-user@fixture.test"
+            profile.routes = "# private route comment\nnet 192.0.2.0/24\nhost 192.0.2.53"
+            profile.dnsSuffix = "corp.fixture.test"
+            profile.dnsRules = [try DNSRule(suffix: "corp.fixture.test", servers: ["192.0.2.53"])]
+            var report = SupportReport(profile: profile, reconnect: true)
+            let trace = ConnectionTrace(observe: { report.record($0) }) { _ in }
+            trace.engine("CHAP Response private-test-user@fixture.test")
+            trace.engine("TLS read failed: unexpected eof while reading /Users/fixture/private.p12")
+            report.record(.failed)
+            let text = report.text
+            for privateText in [profile.server, profile.login, "192.0.2", "fixture.test", "comment", "private.p12"] {
+                precondition(!text.contains(privateText), privateText)
+            }
+            for entry in ["Endpoint: Name-1:443", "net IPv4-1/24", "host IPv4-2", "Name-2 → IPv4-2",
+                          "PPP authentication result", "Connection: failed"] {
+                precondition(text.contains(entry), entry)
+            }
+            print("Support report preserves diagnostic stages and masks endpoint, route and DNS details")
             return
         }
         if CommandLine.arguments.contains("--check-helper") {

@@ -95,21 +95,25 @@ enum InternetDiagnostics {
             return
         }
         if probe.status == 6 {
+            trace.finding(.dnsProbeFailed, code: Int(probe.status))
             trace.event("L7 DNS", L("\(label) · имя не разрешилось."))
             return
         }
         guard connect > 0 else {
+            trace.finding(.tcpProbeFailed, code: Int(probe.status))
             trace.event("L4 TCP", L("\(label) · TCP не установлено (curl \(probe.status))."))
             return
         }
         let endpoints = metrics.count >= 7 ? " · \(metrics[5]) → \(metrics[6])" : ""
         trace.event("L4 TCP", L("\(label) · \(milliseconds(connect)) мс\(endpoints)."))
         guard tls >= connect && tls > 0 else {
+            trace.finding(.tlsProbeFailed, code: Int(probe.status))
             trace.event("TLS", L("\(label) · рукопожатие не завершилось (curl \(probe.status))."))
             return
         }
         trace.event("TLS", L("\(label) · \(milliseconds(tls - connect)) мс после TCP."))
         let status = metrics[4]
+        trace.finding(.httpProbe, code: Int(status))
         let publicIP = lines.first(where: { line in
             line.hasPrefix("ip=") && VPNRoute.ipv4(String(line.dropFirst(3))) != nil
         }).map { L(" · внешний IPv4 \($0.dropFirst(3))") } ?? ""

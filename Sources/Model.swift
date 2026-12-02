@@ -49,6 +49,7 @@ final class VPNModel: ObservableObject {
     @Published private(set) var certificates: [CertificateInfo] = []
     @Published private(set) var customBundle = false
     @Published private(set) var logs: [String] = []
+    @Published private(set) var supportReport: SupportReport?
     @Published var error: String?
     @Published var notice: String?
     @Published var theme = AppTheme(rawValue: UserDefaults.standard.string(forKey: "appTheme") ?? "") ?? .system {
@@ -63,12 +64,15 @@ final class VPNModel: ObservableObject {
     @Published var reconnectAfterDrop = UserDefaults.standard.bool(forKey: "reconnectAfterDrop") {
         didSet { UserDefaults.standard.set(reconnectAfterDrop, forKey: "reconnectAfterDrop") }
     }
-    private var session: PrivilegedSession?
+    @Published private(set) var serviceStatus = NetworkService.status()
+    @Published private(set) var serviceChanging = false
+    @Published private(set) var serviceNotice: String?
+    private let session = PrivilegedSession()
     private var pendingQuit = false
     private var passwords: [String: String] = [:]
 
     var busy: Bool { state != .disconnected }
-    var canConnect: Bool { !busy && engine != nil && library.selected != nil }
+    var canConnect: Bool { !busy && !serviceChanging && engine != nil && library.selected != nil }
     var awaitingConnection: Bool { state == .connecting || state == .reconnecting }
 
     init() {
@@ -214,7 +218,7 @@ final class VPNModel: ObservableObject {
     }
 
     func connect() {
-        guard !busy, let selected = library.selected else { return }
+        guard !busy, !serviceChanging, let selected = library.selected else { return }
         do {
             refreshEngine()
             guard engine != nil else { throw Failure(L("В приложении отсутствует сетевой компонент sstpc.")) }
@@ -236,11 +240,11 @@ final class VPNModel: ObservableObject {
             _ = try request.validate()
             if profile.remember { try Storage.savePassword(password, for: selected.id) }
             try saveSettings()
+            supportReport = SupportReport(profile: request.profile, reconnect: reconnectAfterDrop)
+            supportReport?.record(.started)
             state = .connecting
             notice = nil
             log(L("Запрошено подключение к \(profile.server):\(profile.port)."))
-            let session = PrivilegedSession()
-            self.session = session
             session.start(request) { [weak self] event in
                 DispatchQueue.main.async { self?.receive(event) }
             }
@@ -250,14 +254,38 @@ final class VPNModel: ObservableObject {
     func disconnect() {
         guard busy, state != .disconnecting else { return }
         state = .disconnecting
-        session?.stop()
+        session.stop()
     }
 
     func requestQuit() -> NSApplication.TerminateReply {
-        guard busy else { return .terminateNow }
+        guard busy || serviceChanging else { return .terminateNow }
         pendingQuit = true
-        disconnect()
+        if busy { disconnect() }
         return .terminateLater
+    }
+
+    func changeService(_ action: ServiceMaintenance.Action) {
+        guard !busy, !serviceChanging else { return }
+        serviceChanging = true
+        serviceNotice = nil
+        session.changeService(action) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.serviceChanging = false
+                self.serviceStatus = NetworkService.status()
+                switch result {
+                case .success(true):
+                    self.serviceNotice = action == .install
+                        ? L("Системная служба готова к подключениям.")
+                        : L("Системная служба удалена.")
+                case .success(false):
+                    self.serviceNotice = L("Запрос разрешения администратора отменён.")
+                case .failure(let error):
+                    self.error = error.localizedDescription
+                }
+                if self.pendingQuit { NSApp.reply(toApplicationShouldTerminate: true) }
+            }
+        }
     }
 
     func importCertificates(append: Bool) {
@@ -302,7 +330,10 @@ final class VPNModel: ObservableObject {
         profile = settings
     }
 
-    func clearLog() { logs.removeAll() }
+    func clearLog() {
+        logs.removeAll()
+        supportReport = nil
+    }
 
     private func loadCustomCertificates() throws {
         customBundle = FileManager.default.fileExists(atPath: Storage.customCA.path)
@@ -322,19 +353,27 @@ final class VPNModel: ObservableObject {
 
     private func receive(_ event: VPNEvent) {
         switch event.type {
+        case "diagnostic":
+            if let observation = event.diagnostic { supportReport?.record(observation) }
         case "connected":
+            supportReport?.record(.connected)
             if state != .disconnecting { state = .connected(event.message) }
             log(L("VPN подключён · \(event.message)."))
         case "reconnecting":
+            supportReport?.record(.reconnecting)
             if state != .disconnecting { state = .reconnecting }
             log(event.message)
         case "log":
             log(event.message)
+        case "cancelled":
+            supportReport?.record(.cancelled)
+            log(event.message)
         case "error":
+            supportReport?.record(.failed)
             error = event.message
             log(event.message)
         case "closed":
-            session = nil
+            if state == .disconnecting { supportReport?.record(.disconnected) }
             state = .disconnected
             if pendingQuit { NSApp.reply(toApplicationShouldTerminate: true) }
         default:

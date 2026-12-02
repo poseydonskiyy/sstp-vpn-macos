@@ -1,11 +1,10 @@
 import Foundation
 
 final class ConnectionTrace {
-    enum Stage: Int {
-        case preparation, dns, route, tcp, tls, http, sstp, ppp, authentication, ipcp, routing, connected
+    typealias Stage = VPNDiagnostic.Phase
 
-        var label: String {
-            switch self {
+    private static func label(_ stage: Stage) -> String {
+            switch stage {
             case .preparation: L("подготовка")
             case .dns: L("L7 DNS сервера")
             case .route: L("L3 маршрут до сервера")
@@ -19,31 +18,33 @@ final class ConnectionTrace {
             case .routing: L("L3 установка маршрутов и DNS")
             case .connected: L("передача трафика через VPN")
             }
-        }
     }
 
     private let start = DispatchTime.now().uptimeNanoseconds
     private let lock = NSLock()
     private let write: (String) -> Void
+    private let observe: (VPNDiagnostic) -> Void
     private var pending = Stage.preparation
     private var failure: String?
     private var transportInterrupted = false
     private var endedIntentionally = false
 
-    init(write: @escaping (String) -> Void) {
+    init(observe: @escaping (VPNDiagnostic) -> Void = { _ in }, write: @escaping (String) -> Void) {
         self.write = write
+        self.observe = observe
+        observe(VPNDiagnostic(elapsedMilliseconds: 0, phase: .preparation))
     }
 
     var pendingLabel: String {
         lock.lock()
         defer { lock.unlock() }
-        return pending.label
+        return Self.label(pending)
     }
 
     func exitMessage(_ status: Int32) -> String {
         lock.lock()
         defer { lock.unlock() }
-        return failure ?? L("sstpc завершился (код \(status)). Этап: \(pending.label).")
+        return failure ?? L("sstpc завершился (код \(status)). Этап: \(Self.label(pending)).")
     }
 
     var isRetryableDrop: Bool {
@@ -55,9 +56,18 @@ final class ConnectionTrace {
     func event(_ layer: String, _ message: String, next: Stage? = nil) {
         lock.lock()
         defer { lock.unlock() }
-        if let next, next.rawValue >= pending.rawValue { pending = next }
-        let milliseconds = (DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+        let milliseconds = elapsedMilliseconds
+        if let next, next.rawValue > pending.rawValue {
+            pending = next
+            observe(VPNDiagnostic(elapsedMilliseconds: milliseconds, phase: next))
+        }
         write(L("[+\(milliseconds) мс · \(layer)] \(message)"))
+    }
+
+    private var elapsedMilliseconds: UInt64 { (DispatchTime.now().uptimeNanoseconds - start) / 1_000_000 }
+
+    func finding(_ finding: VPNDiagnostic.Finding, code: Int? = nil) {
+        lock.withLock { observe(VPNDiagnostic(elapsedMilliseconds: elapsedMilliseconds, finding: finding, code: code)) }
     }
 
     func engine(_ message: String) {
@@ -80,6 +90,7 @@ final class ConnectionTrace {
             lock.lock()
             if pending == .authentication, failure == nil {
                 failure = L("Сервер закрыл соединение до результата аутентификации PPP. Причина отказа не получена.")
+                observe(VPNDiagnostic(elapsedMilliseconds: elapsedMilliseconds, finding: .closedDuringPPP))
             }
             lock.unlock()
             event("TLS", message)
@@ -104,6 +115,7 @@ final class ConnectionTrace {
             lock.lock()
             failure = L("Сервер отклонил аутентификацию PPP. Проверьте способ входа, логин и пароль.")
             lock.unlock()
+            finding(.pppRejected)
             event(L("L2 Аутентификация PPP"), message)
         } else if message.contains("CHAP") || message.contains("PAP") {
             event(L("L2 Аутентификация PPP"), message)

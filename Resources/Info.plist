@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleLocalizations</key><array><string>en</string><string>ru</string><string>es</string><string>de</string><string>fr</string></array>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>ru</string><string>es</string><string>de</string><string>fr</string><string>ja</string><string>zh-Hans</string></array>
     <key>CFBundleDisplayName</key><string>SSTP VPN</string>
     <key>CFBundleExecutable</key><string>SSTPVPN</string>
     <key>CFBundleIdentifier</key><string>ru.sstpgui.mac</string>
@@ -11,8 +11,8 @@
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>SSTP VPN</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.6.0</string>
-    <key>CFBundleVersion</key><string>21</string>
+    <key>CFBundleShortVersionString</key><string>0.7.0</string>
+    <key>CFBundleVersion</key><string>22</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>NSHighResolutionCapable</key><true/>
 </dict>
