@@ -54,7 +54,7 @@ Supported authentication choices are MS‑CHAPv2, CHAP (MD5) and PAP. You can sp
 
 - **Split tunnel** sends the routes in the **Routes** tab through the VPN. Add individual IPv4 hosts or CIDR networks. For a Windows import, `-SplitTunneling` selects this mode.
 - **Full tunnel** sends internet-bound IPv4 traffic through the VPN and temporarily blocks ordinary IPv6 internet routes. More specific routes still take precedence. Full tunnel requires an available system default route and VPN server internet forwarding to change your public IPv4. A tunnel route scoped to its own interface does not prevent connecting.
-- `-DnsSuffix` sets a search domain and uses VPN-provided DNS for that domain. Explicit DNS rules from `Add-VpnConnectionTriggerDnsConfiguration` apply after connecting. The app removes its DNS settings on disconnect. Imported Windows route metrics have no effect on macOS.
+- Set **DNS suffix** and optional **DNS servers** in the connection profile. Enter IPv4 DNS servers separated by commas. An empty server field uses VPN-provided DNS for the suffix. PowerShell can import the search domain with `-DnsSuffix` and add domain-specific DNS servers with `Add-VpnConnectionTriggerDnsConfiguration`. A reimport keeps the saved suffix and its servers when the script leaves their settings unspecified. DNS settings are removed on disconnect. Imported Windows route metrics have no effect on macOS.
 - **IPv6 server transport** is available in split mode with **Use system route** enabled. Enter an IPv6 server address directly or use a server name with an AAAA record. The current PPP tunnel and profile routes carry IPv4. See [protocol compatibility](docs/COMPATIBILITY.md).
 
 ## Server trust and diagnostics

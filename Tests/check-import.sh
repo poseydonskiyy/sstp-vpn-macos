@@ -9,7 +9,7 @@ cp "$project/Resources/Info.plist" "$bundle/Info.plist"
 cp -R "$project/Resources/"{en,ru,es,de,fr,ja,zh-Hans}.lproj "$bundle/Resources/"
 check="$bundle/MacOS/SSTPVPN"
 /usr/bin/xcrun swiftc -module-cache-path "$tmp/cache" \
-    "$project"/Sources/{Localization,Shared,WindowsConfig,SupportReport,ConnectionTrace}.swift "$project/Tests/WindowsImport.swift" -o "$check"
+    "$project"/Sources/{Localization,Shared,WindowsConfig,Storage,SupportReport,ConnectionTrace}.swift "$project/Tests/WindowsImport.swift" -o "$check"
 "$check" -AppleLanguages '(ru)'
 "$check" -AppleLanguages '(en)' --check-english
 "$check" --check-extra-languages

@@ -121,3 +121,6 @@
 "Системная служба удалена." = "Der Systemdienst wurde entfernt.";
 "Скопировать диагностику" = "Diagnose kopieren";
 "Отчёт по последней попытке подключения. Использует метки вместо адресов и имён." = "Bericht zum letzten Verbindungsversuch mit Platzhaltern für Namen und Adressen.";
+
+"DNS-серверы (необязательно)" = "DNS-Server (optional)";
+"Укажите суффикс для этих DNS-серверов." = "Gib ein Suffix für diese DNS-Server ein.";

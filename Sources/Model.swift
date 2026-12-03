@@ -70,6 +70,16 @@ final class VPNModel: ObservableObject {
     private let session = PrivilegedSession()
     private var pendingQuit = false
     private var passwords: [String: String] = [:]
+    @Published private var dnsServersOverride: String?
+
+    var dnsServersInput: String {
+        get {
+            if let dnsServersOverride { return dnsServersOverride }
+            guard let suffix = try? profile.validatedDNSSuffix() else { return "" }
+            return profile.dnsRules?.first(where: { $0.suffix == suffix })?.servers.joined(separator: ", ") ?? ""
+        }
+        set { dnsServersOverride = newValue }
+    }
 
     var busy: Bool { state != .disconnected }
     var canConnect: Bool { !busy && !serviceChanging && engine != nil && library.selected != nil }
@@ -87,21 +97,25 @@ final class VPNModel: ObservableObject {
 
     func refreshEngine() { engine = Engine.executable }
 
-    func saveSettings() throws {
+    private func saveSettings(beforePersist: () throws -> Void = {}) throws {
         guard let selected = library.selected else { return }
         var updated = library
-        updated.update(profile, id: selected.id)
+        try updated.update(profile, id: selected.id, dnsServers: dnsServersOverride)
+        try beforePersist()
         try Storage.save(updated)
         library = updated
+        profile = updated.selected?.settings ?? profile
+        dnsServersOverride = nil
     }
 
     func saveProfile() {
         guard !busy, let selected = library.selected else { return }
         do {
-            if profile.remember {
-                try Storage.savePassword(password.isEmpty ? nil : password, for: selected.id)
+            try saveSettings {
+                if profile.remember {
+                    try Storage.savePassword(password.isEmpty ? nil : password, for: selected.id)
+                }
             }
-            try saveSettings()
             notice = L("Профиль сохранён.")
         } catch { self.error = error.localizedDescription }
     }
@@ -110,9 +124,9 @@ final class VPNModel: ObservableObject {
         guard !busy, let selected = library.selected, id != selected.id,
               library.profiles.contains(where: { $0.id == id }) else { return }
         var updated = library
-        updated.update(profile, id: selected.id)
         updated.selectedID = id
         do {
+            try updated.update(profile, id: selected.id, dnsServers: dnsServersOverride)
             try activate(updated)
             notice = nil
         } catch { self.error = error.localizedDescription }
@@ -162,7 +176,7 @@ final class VPNModel: ObservableObject {
         guard !busy else { return }
         let imported = try WindowsConfig.parse(text)
         var updated = library
-        if let selected = library.selected { updated.update(profile, id: selected.id) }
+        if let selected = library.selected { try updated.update(profile, id: selected.id, dnsServers: dnsServersOverride) }
         try updated.addWindows(imported)
         try activate(updated)
         let routes = try VPNRoute.parse(profile.routes).count
@@ -176,6 +190,7 @@ final class VPNModel: ObservableObject {
         }
         library = updated
         profile = updated.selected?.settings ?? Profile()
+        dnsServersOverride = nil
         password = updated.selected.map { passwords[$0.id] ?? (profile.remember ? Storage.readPassword($0.id) : "") } ?? ""
         refreshCustomCertificates()
     }
@@ -185,8 +200,9 @@ final class VPNModel: ObservableObject {
         let previous = profile.remember
         profile.remember = value
         do {
-            try Storage.savePassword(value && !password.isEmpty ? password : nil, for: selected.id)
-            try saveSettings()
+            try saveSettings {
+                try Storage.savePassword(value && !password.isEmpty ? password : nil, for: selected.id)
+            }
         } catch {
             profile.remember = previous
             self.error = error.localizedDescription
@@ -234,12 +250,14 @@ final class VPNModel: ObservableObject {
                 }
                 bundle = Certificates.pem(usableCA)
             }
-            let request = VPNRequest(profile: profile, password: password,
+            let connectionProfile = try profile.withDNSSettings(serversInput: dnsServersOverride)
+            let request = VPNRequest(profile: connectionProfile, password: password,
                                      certificates: bundle, language: L10n.language,
                                      reconnectAfterDrop: reconnectAfterDrop)
             _ = try request.validate()
-            if profile.remember { try Storage.savePassword(password, for: selected.id) }
-            try saveSettings()
+            try saveSettings {
+                if profile.remember { try Storage.savePassword(password, for: selected.id) }
+            }
             supportReport = SupportReport(profile: request.profile, reconnect: reconnectAfterDrop)
             supportReport?.record(.started)
             state = .connecting
@@ -324,10 +342,11 @@ final class VPNModel: ObservableObject {
         var updated = library
         var settings = profile
         settings.routes = routes.map(\.description).joined(separator: "\n")
-        updated.update(settings, id: selected.id)
+        try updated.update(settings, id: selected.id, dnsServers: dnsServersOverride)
         try Storage.save(updated)
         library = updated
-        profile = settings
+        profile = updated.selected?.settings ?? settings
+        dnsServersOverride = nil
     }
 
     func clearLog() {

@@ -351,7 +351,7 @@ private func run(_ request: VPNRequest, stop: StopSignal) throws {
         emitEvent(VPNEvent(type: "diagnostic", message: "", diagnostic: $0))
     }) { emit("log", $0) }
     let routes = try request.validate()
-    let suffix = try request.profile.dnsSuffix.map(Profile.normalizedDNSSuffix)
+    let suffix = try request.profile.validatedDNSSuffix()
     var dnsRules = try request.profile.validatedDNSRules()
     let peerSuffix = suffix.flatMap { suffix in
         dnsRules.contains(where: { $0.suffix == suffix }) ? nil : suffix

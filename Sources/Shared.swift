@@ -198,6 +198,29 @@ struct Profile: Codable {
         return suffix.lowercased()
     }
 
+    func validatedDNSSuffix() throws -> String? {
+        guard let input = dnsSuffix?.trimmingCharacters(in: .whitespacesAndNewlines), !input.isEmpty else { return nil }
+        return try Self.normalizedDNSSuffix(input)
+    }
+
+    func withDNSSettings(serversInput: String?) throws -> Profile {
+        var updated = self
+        updated.dnsSuffix = try validatedDNSSuffix()
+        guard let input = serversInput?.trimmingCharacters(in: .whitespacesAndNewlines) else { return updated }
+        guard let suffix = updated.dnsSuffix else {
+            if input.isEmpty { return updated }
+            throw Failure(L("Укажите суффикс для этих DNS-серверов."))
+        }
+        var rules = try validatedDNSRules().filter { $0.suffix != suffix }
+        if !input.isEmpty {
+            let addresses = input.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            rules.append(try DNSRule(suffix: suffix, servers: addresses))
+        }
+        updated.dnsRules = rules.isEmpty ? nil : rules
+        _ = try updated.validatedDNSRules()
+        return updated
+    }
+
     func validateEndpoint() throws {
         guard Self.isDNSName(server) || VPNRoute.isIPv6(server),
               let number = Int(port), port == String(number), (1...65535).contains(number) else {
@@ -233,7 +256,7 @@ struct VPNRequest: Codable {
         }
         try profile.validateAuthentication()
         _ = try profile.transportIPv4()
-        if let suffix = profile.dnsSuffix { _ = try Profile.normalizedDNSSuffix(suffix) }
+        _ = try profile.validatedDNSSuffix()
         _ = try profile.validatedDNSRules()
         guard !profile.login.isEmpty, !password.isEmpty, profile.login.utf8.count < 1024,
               password.utf8.count < 256, !profile.login.contains("\0"), !password.contains("\0"),

@@ -3,6 +3,8 @@ import Foundation
 struct WindowsProfile {
     let name: String
     var settings: Profile
+    var specifiesDNSSuffix: Bool
+    var touchedDNSDomains: Set<String> = []
 }
 
 enum WindowsConfig {
@@ -44,7 +46,8 @@ enum WindowsConfig {
             _ = try cmd.required("serveraddress")
             try applyConnection(cmd, to: &settings)
             byName[name.lowercased()] = profiles.count
-            profiles.append(WindowsProfile(name: name, settings: settings))
+            profiles.append(WindowsProfile(name: name, settings: settings,
+                                           specifiesDNSSuffix: cmd.scalar("dnssuffix") != nil))
             connectionLines.append(cmd.line)
         }
         guard !profiles.isEmpty else { throw Failure(L("Добавьте команду Add-VpnConnection для профиля SSTP.")) }
@@ -54,6 +57,7 @@ enum WindowsConfig {
             switch cmd.name {
             case "set-vpnconnection":
                 try applyConnection(cmd, to: &profiles[index].settings)
+                if cmd.scalar("dnssuffix") != nil { profiles[index].specifiesDNSSuffix = true }
                 connectionLines[index] = cmd.line
             case "add-vpnconnectionroute", "remove-vpnconnectionroute":
                 do {
@@ -71,7 +75,8 @@ enum WindowsConfig {
                     profiles[index].settings.routes = routes.map(\.description).joined(separator: "\n")
                 } catch { throw cmd.issue(error.localizedDescription) }
             default:
-                try applyDNS(cmd, to: &profiles[index].settings)
+                let suffix = try applyDNS(cmd, to: &profiles[index].settings)
+                profiles[index].touchedDNSDomains.insert(suffix)
             }
         }
         for (profile, line) in zip(profiles, connectionLines) {
@@ -138,7 +143,7 @@ enum WindowsConfig {
         }
     }
 
-    private static func applyDNS(_ cmd: PowerShellProfileScript.Command, to profile: inout Profile) throws {
+    private static func applyDNS(_ cmd: PowerShellProfileScript.Command, to profile: inout Profile) throws -> String {
         do {
             let suffix = try Profile.normalizedDNSSuffix(cmd.required("dnssuffix"))
             var rules = profile.dnsRules ?? []
@@ -158,6 +163,7 @@ enum WindowsConfig {
             }
             profile.dnsRules = rules
             _ = try profile.validatedDNSRules()
+            return suffix
         } catch { throw cmd.issue(error.localizedDescription) }
     }
 }

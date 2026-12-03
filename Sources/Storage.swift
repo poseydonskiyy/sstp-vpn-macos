@@ -29,10 +29,9 @@ struct ProfileLibrary: Codable {
         profiles.first(where: { $0.id == selectedID }) ?? profiles.first
     }
 
-    mutating func update(_ settings: Profile, id: String) {
-        if let index = profiles.firstIndex(where: { $0.id == id }) {
-            profiles[index].settings = settings
-        }
+    mutating func update(_ settings: Profile, id: String, dnsServers: String? = nil) throws {
+        guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
+        profiles[index].settings = try settings.withDNSSettings(serversInput: dnsServers)
     }
 
     mutating func remove(_ id: String) {
@@ -56,8 +55,14 @@ struct ProfileLibrary: Codable {
                 profiles[index].settings.pppAuthentication = item.settings.pppAuthentication
                 profiles[index].settings.idleDisconnectSeconds = item.settings.idleDisconnectSeconds
                 profiles[index].settings.fullTunnel = item.settings.fullTunnel
-                profiles[index].settings.dnsSuffix = item.settings.dnsSuffix
-                profiles[index].settings.dnsRules = item.settings.dnsRules
+                if item.specifiesDNSSuffix { profiles[index].settings.dnsSuffix = item.settings.dnsSuffix }
+                var rules = item.settings.dnsRules ?? []
+                if let suffix = profiles[index].settings.dnsSuffix, !item.touchedDNSDomains.contains(suffix),
+                   let previous = profiles[index].settings.dnsRules?.first(where: { $0.suffix == suffix }) {
+                    rules.append(previous)
+                }
+                profiles[index].settings.dnsRules = rules.isEmpty ? nil : rules
+                _ = try profiles[index].settings.validatedDNSRules()
                 selectedID = profiles[index].id
             } else {
                 guard profiles.count < 128 else { throw Failure(L("В приложении можно хранить до 128 профилей.")) }

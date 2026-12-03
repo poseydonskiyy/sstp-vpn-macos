@@ -392,10 +392,21 @@ struct VPNWindow: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                if let suffix = model.profile.dnsSuffix {
-                    LabeledContent(L("DNS-суффикс"), value: suffix)
+                HStack(alignment: .top, spacing: 12) {
+                    Entry(L("DNS-суффикс")) {
+                        TextField("corp.example.com", text: Binding(
+                            get: { model.profile.dnsSuffix ?? "" },
+                            set: { model.profile.dnsSuffix = $0.isEmpty ? nil : $0 }
+                        ))
+                        .accessibilityLabel(L("DNS-суффикс"))
+                    }
+                    Entry(L("DNS-серверы (необязательно)")) {
+                        TextField("192.0.2.53, 192.0.2.54", text: $model.dnsServersInput)
+                            .accessibilityLabel(L("DNS-серверы (необязательно)"))
+                    }
                 }
-                ForEach(model.profile.dnsRules ?? [], id: \.suffix) { rule in
+                let searchSuffix = try? model.profile.validatedDNSSuffix()
+                ForEach((model.profile.dnsRules ?? []).filter { $0.suffix != searchSuffix }, id: \.suffix) { rule in
                     LabeledContent(rule.suffix, value: rule.servers.joined(separator: ", "))
                 }
                 Entry(L("Пароль VPN")) {

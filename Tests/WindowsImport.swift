@@ -114,6 +114,54 @@ struct WindowsImportTests {
             Add-VpnConnection 'Office' vpn.example.com SSTP -AuthenticationMethod Pap -EncryptionLevel NoEncryption
             """)
         precondition(simple[0].settings.authentication == [.pap])
+        let importWithoutSuffix = "Add-VpnConnection Office -ServerAddress vpn.example.com -TunnelType SSTP -SplitTunneling"
+        var library = ProfileLibrary(profiles: [], selectedID: nil)
+        try library.addWindows(WindowsConfig.parse(importWithoutSuffix))
+        let entry = library.selected!
+        precondition(entry.settings.dnsSuffix == nil)
+        var edited = entry.settings
+        edited.login = "fixture"
+        edited.dnsSuffix = " Corp.Example.COM. "
+        try library.update(edited, id: entry.id, dnsServers: " 192.0.2.53, 192.0.2.54 ")
+        try library.addWindows(WindowsConfig.parse(importWithoutSuffix))
+        let restored = try JSONDecoder().decode(ProfileLibrary.self, from: JSONEncoder().encode(library))
+        precondition(restored.selected?.settings.dnsSuffix == "corp.example.com")
+        let vpn = VPNRequest(profile: restored.selected!.settings, password: "fixture", certificates: Data())
+        let received = try JSONDecoder().decode(VPNRequest.self, from: JSONEncoder().encode(vpn))
+        _ = try received.validate()
+        let sentSuffix = try received.profile.validatedDNSSuffix()
+        precondition(sentSuffix == "corp.example.com")
+        let sentRules = try received.profile.validatedDNSRules()
+        precondition(sentRules.map(\.suffix) == ["corp.example.com"])
+        precondition(sentRules.first?.servers == ["192.0.2.53", "192.0.2.54"])
+        edited.dnsSuffix = "https://bad.example.com"
+        do {
+            try library.update(edited, id: entry.id)
+            preconditionFailure("Saved invalid DNS suffix")
+        } catch { precondition(library.selected?.settings.dnsSuffix == "corp.example.com") }
+        let dnsCommand = "\nAdd-VpnConnectionTriggerDnsConfiguration Office 'corp.example.com' '192.0.2.55'"
+        try library.addWindows(WindowsConfig.parse(importWithoutSuffix + dnsCommand))
+        precondition(library.selected?.settings.dnsRules?.first?.servers == ["192.0.2.55"])
+        edited = library.selected!.settings
+        do {
+            try library.update(edited, id: entry.id, dnsServers: "invalid-dns")
+            preconditionFailure("Saved invalid DNS server")
+        } catch { precondition(library.selected?.settings.dnsRules?.first?.servers == ["192.0.2.55"]) }
+        try library.update(edited, id: entry.id, dnsServers: "")
+        precondition(library.selected?.settings.dnsSuffix == "corp.example.com")
+        precondition(library.selected?.settings.dnsRules == nil)
+        try library.addWindows(WindowsConfig.parse(importWithoutSuffix + "\nSet-VpnConnection Office -DnsSuffix 'new.example.com'"))
+        precondition(library.selected?.settings.dnsSuffix == "new.example.com")
+        try library.addWindows(WindowsConfig.parse(importWithoutSuffix + " -DnsSuffix ''"))
+        precondition(library.selected?.settings.dnsSuffix == nil)
+        edited.dnsSuffix = "  "
+        do {
+            try library.update(edited, id: entry.id, dnsServers: "192.0.2.53")
+            preconditionFailure("Saved a DNS server without a suffix")
+        } catch { precondition(library.selected?.settings.dnsRules == nil) }
+        try library.update(edited, id: entry.id)
+        precondition(library.selected?.settings.dnsSuffix == nil)
+
         var ipv6 = try WindowsConfig.parse("""
             Add-VpnConnection IPv6 -ServerAddress '[2001:db8::1]:4443' -TunnelType SSTP -SplitTunneling
             """)[0].settings

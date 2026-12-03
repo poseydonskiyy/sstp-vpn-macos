@@ -291,3 +291,6 @@
 "Системная служба недоступна. Используется разрешение на время работы приложения." = "The system service is unavailable. Using authorization for this app session.";
 "Скопировать диагностику" = "Copy diagnostics";
 "Отчёт по последней попытке подключения. Использует метки вместо адресов и имён." = "Report for the latest connection attempt, with aliases for names and addresses.";
+
+"DNS-серверы (необязательно)" = "DNS servers (optional)";
+"Укажите суффикс для этих DNS-серверов." = "Enter a suffix for these DNS servers.";
