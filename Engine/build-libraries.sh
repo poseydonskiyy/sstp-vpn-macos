@@ -8,7 +8,7 @@ jobs="${SSTP_BUILD_JOBS:-5}"
 prefix="$build/lib-$chip"
 mkdir -p "$prefix" "$build/src-$chip"
 cd "$build/src-$chip"
-export MACOSX_DEPLOYMENT_TARGET=15.0
+export MACOSX_DEPLOYMENT_TARGET="${4:-15.0}"
 export CC="$(/usr/bin/xcrun -f clang)"
 export SDKROOT="$(/usr/bin/xcrun --sdk macosx --show-sdk-path)"
 

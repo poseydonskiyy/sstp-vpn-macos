@@ -2,7 +2,7 @@
 
 [Читать по-русски](README.ru.md)
 
-A free, open-source macOS client for SSTP VPNs. The Universal app runs on Apple Silicon and Intel with macOS 15 or later. It includes a modified build of the `sstpc` client and uses the system `pppd`.
+A free, open-source macOS client for SSTP VPNs. The standard Universal build targets macOS 15 or later. A separate Monterey build targets macOS 12 or later. Both build for Apple Silicon and Intel. It includes a modified build of the `sstpc` client and uses the system `pppd`.
 
 ![The SSTP VPN connection window in English](docs/screenshots/connection-en.png)
 
@@ -20,7 +20,7 @@ The screenshots use a sample profile. Settings are also shown in [Japanese](docs
 
 ## Install and connect
 
-1. Download the Universal DMG from [Releases](https://github.com/poseydonskiyy/sstp-vpn-macos/releases/latest), open it, and drag **SSTP VPN** to **Applications**.
+1. Download the [Monterey Universal DMG](https://github.com/poseydonskiyy/sstp-vpn-macos/releases/tag/v0.7.2-monterey) for macOS 12–14 or the [standard Universal DMG](https://github.com/poseydonskiyy/sstp-vpn-macos/releases/latest) for macOS 15 and later. Open the image and drag **SSTP VPN** to **Applications**.
 2. Open the app, then enter your server and credentials or choose **Import PowerShell…** to import a Windows VPN profile.
 3. Click **Connect** and approve the macOS administrator prompt for the network helper. SSTP VPN can reuse the same authorization until you quit the app.
 
@@ -69,11 +69,13 @@ Use **Copy diagnostics** after a connection attempt to copy a support report to 
 
 Install Command Line Tools for Xcode with `xcode-select --install`, then run `./build.sh`. The output is `build/SSTP VPN.app`. Run `./build-dmg.sh` in a graphical macOS session to make the drag-to-install image. The first build compiles OpenSSL and libevent for both architectures from the checksum-verified source archives in `Engine/Vendor`. Set `SSTP_SIGN_IDENTITY` to choose a macOS code signing identity.
 
+To build for Monterey, Ventura, and Sonoma, run `./build.sh --monterey` and then `./build-dmg.sh 'build/monterey/SSTP VPN.app'`. The Monterey build uses a native AppKit window and menu-bar host for the shared interface. Both builds use the same profile storage, so install one build at a time. If you switch builds, approve the new build in the network service settings.
+
 The sstp-client changes are in `Engine/macos.patch` and `Engine/sstp-macos-trust.h`. The application bundle includes the dependencies’ license texts. [sstp-client](https://gitlab.com/sstp-project/sstp-client) · [OpenSSL](https://www.openssl-library.org/) · [libevent](https://libevent.org/)
 
 ## Compatibility checks
 
-Run `Tests/check-import.sh` to check profile import, localization and diagnostic reports. Run `Tests/check-worker.sh` to check the helper protocol and local peer authorization. Set `SSTP_TEST_OPENSSL` to the path to an OpenSSL 3 executable and run `python3 Tests/sstp_peer.py 'build/SSTP VPN.app/Contents/MacOS/sstpc'` to test macOS trust against a loopback TLS peer. With administrator privileges, `--ppp` also checks positive and negative password cases, SSTP Crypto Binding and IPv4 IPCP through the system `pppd`. The fixture uses test certificates, loopback TCP, and documentation IPv4 ranges for PPP.
+Run `Tests/check-import.sh` to check profile import, localization and diagnostic reports. Run `Tests/check-worker.sh` to check the helper protocol and local peer authorization. Run `Tests/check-bundle.sh` with an app path and the expected minimum macOS version to verify both architectures of the app, helper, and engine. Set `SSTP_TEST_OPENSSL` to the path to an OpenSSL 3 executable and run `python3 Tests/sstp_peer.py 'build/SSTP VPN.app/Contents/MacOS/sstpc'` to test macOS trust against a loopback TLS peer. With administrator privileges, `--ppp` also checks positive and negative password cases, SSTP Crypto Binding and IPv4 IPCP through the system `pppd`. The fixture uses test certificates, loopback TCP, and documentation IPv4 ranges for PPP.
 
 ## License
 

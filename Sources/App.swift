@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate {
     weak var model: VPNModel?
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+#if !SSTP_MONTEREY
 @main
 struct SSTPApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -30,7 +31,7 @@ struct SSTPApp: App {
         .windowResizability(.contentMinSize)
 
         MenuBarExtra("SSTP VPN · \(model.state.label)", systemImage: model.state.symbol) {
-            TunnelMenu(model: model)
+            ModernTunnelMenu(model: model)
                 .preferredColorScheme(model.theme.colorScheme)
                 .onAppear { delegate.model = model }
         }
@@ -47,6 +48,19 @@ private extension AppTheme {
         }
     }
 }
+
+private struct ModernTunnelMenu: View {
+    @Environment(\.openWindow) private var openWindow
+    @ObservedObject var model: VPNModel
+
+    var body: some View {
+        TunnelMenu(model: model) {
+            openWindow(id: "main")
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+}
+#endif
 
 private enum Page: CaseIterable, Identifiable {
     case connection, routes, certificates, journal, settings
@@ -111,9 +125,9 @@ private struct ConnectionStatus: View {
     }
 }
 
-private struct TunnelMenu: View {
-    @Environment(\.openWindow) private var openWindow
+struct TunnelMenu: View {
     @ObservedObject var model: VPNModel
+    let showWindow: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -123,10 +137,7 @@ private struct TunnelMenu: View {
             }
             ConnectionAction(model: model)
             Divider()
-            Button(L("Открыть окно")) {
-                openWindow(id: "main")
-                NSApp.activate(ignoringOtherApps: true)
-            }
+            Button(L("Открыть окно"), action: showWindow)
             Button(model.busy ? L("Отключить и выйти") : L("Выйти")) { NSApp.terminate(nil) }
         }
         .padding(16)
@@ -407,7 +418,15 @@ struct VPNWindow: View {
                 }
                 let searchSuffix = try? model.profile.validatedDNSSuffix()
                 ForEach((model.profile.dnsRules ?? []).filter { $0.suffix != searchSuffix }, id: \.suffix) { rule in
+                    #if SSTP_MONTEREY
+                    HStack {
+                        Text(rule.suffix)
+                        Spacer()
+                        Text(rule.servers.joined(separator: ", ")).foregroundStyle(.secondary)
+                    }
+                    #else
                     LabeledContent(rule.suffix, value: rule.servers.joined(separator: ", "))
+                    #endif
                 }
                 Entry(L("Пароль VPN")) {
                     SecureField(L("Введите пароль"), text: $model.password)
@@ -550,7 +569,11 @@ struct VPNWindow: View {
                     }
                     .frame(height: 280)
                     .onAppear { proxy.scrollTo("log", anchor: .bottom) }
+                    #if SSTP_MONTEREY
+                    .onChange(of: model.logs.last) { _ in proxy.scrollTo("log", anchor: .bottom) }
+                    #else
                     .onChange(of: model.logs.last) { _, _ in proxy.scrollTo("log", anchor: .bottom) }
+                    #endif
                 }
             }
         }

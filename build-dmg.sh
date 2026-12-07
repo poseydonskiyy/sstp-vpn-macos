@@ -4,14 +4,20 @@ set -euo pipefail
 project="$(cd "$(dirname "$0")" && pwd)"
 app="${1:-$project/build/SSTP VPN.app}"
 version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
-output="${2:-$project/build/SSTP-VPN-macOS-$version-Universal.dmg}"
+minimum="$(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' "$app/Contents/Info.plist")"
+volume="SSTP VPN ${version}"
+default_output="$project/build/SSTP-VPN-macOS-$version-Universal.dmg"
+if [[ "$minimum" == 12.0 ]]; then
+    volume="$volume Monterey"
+    default_output="${app%/*}/SSTP-VPN-macOS-$version-Monterey-Universal.dmg"
+fi
+output="${2:-$default_output}"
 [[ ! -e "$output" ]] || { printf 'Disk image already exists: %s\n' "$output" >&2; exit 1; }
 /usr/bin/codesign --verify --deep --strict "$app"
 
 stage="$(mktemp -d)"
 stage="$(cd "$stage" && pwd -P)"
 mount="$stage/mount"
-volume="SSTP VPN ${version}"
 layout_volume="SSTP VPN Layout ${stage##*.}"
 cleanup() {
     if /sbin/mount | /usr/bin/awk -v path="$mount" 'index($0, " on " path " (") { found = 1 } END { exit !found }'; then

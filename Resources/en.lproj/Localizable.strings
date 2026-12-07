@@ -294,3 +294,13 @@
 
 "DNS-серверы (необязательно)" = "DNS servers (optional)";
 "Укажите суффикс для этих DNS-серверов." = "Enter a suffix for these DNS servers.";
+
+/* Standard window and editing menus on macOS 12 */
+"Правка" = "Edit";
+"Отменить действие" = "Undo";
+"Повторить действие" = "Redo";
+"Вырезать" = "Cut";
+"Вставить" = "Paste";
+"Выделить всё" = "Select All";
+"Окно" = "Window";
+"Закрыть окно" = "Close Window";
